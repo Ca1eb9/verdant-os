@@ -9,6 +9,7 @@ import type {
   LightReading,
   LightsState,
   RemoteCommand,
+  RobotPlantSchedule,
   RobotStateUpdate,
   RobotStatus,
   RobotTelemetry,
@@ -23,7 +24,7 @@ const STATUSES: RobotStatus[] = [
 const NODE_TYPES = ["checkpoint", "elevator", "dock", "water"];
 const COMMANDS = [
   "navigate", "return_to_dock", "stop", "resume", "cancel", "jog", "connect_controller", "charge_complete",
-  "elevator_arrived",
+  "elevator_arrived", "clear_queue",
 ];
 const SEVERITIES: AlertSeverity[] = ["info", "warning", "critical"];
 const ALERT_SOURCES = ["robot", "elevator", "shelf", "system"];
@@ -50,6 +51,16 @@ export function isStateUpdate(v: unknown): v is RobotStateUpdate {
   const t = v.task;
   return t === null || (isRecord(t) && typeof t.task_id === "string" && typeof t.type === "string" &&
     (t.target_node === undefined || typeof t.target_node === "string"));
+}
+
+const isPositive = (v: unknown): v is number => isNum(v) && v > 0;
+
+/** The optional plant in a robot's state: checked on its own, so a bad one hides only itself */
+export function isPlantSchedule(v: unknown): v is RobotPlantSchedule {
+  return isRecord(v) && typeof v.plant_type === "string" && v.plant_type.length > 0 &&
+    typeof v.water_node === "string" && typeof v.grow_node === "string" &&
+    isPositive(v.water_interval_ms) && isPositive(v.water_duration_ms) &&
+    isPositive(v.light_interval_ms) && isPositive(v.light_duration_ms);
 }
 
 export function isTopology(v: unknown): v is FarmTopology {

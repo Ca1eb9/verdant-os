@@ -20,6 +20,7 @@ import {
   type FarmAlert,
   type RemoteCommand,
   type RobotStateUpdate,
+  type RobotPlantSchedule,
   type OrchestratorConfig,
   RobotStatus,
   RobotEventType,
@@ -123,6 +124,23 @@ function isKnownTask(taskId: string): boolean {
   );
 }
 
+/** Mark a task cancelled by an operator; the scheduler counts its own as care skipped */
+function cancelTask(task: FarmTask, issuedBy: string) {
+  task.status = TaskStatus.CANCELLED;
+  task.completed_at = Date.now();
+  task.error = `Cancelled by ${issuedBy}`;
+  recordFinished(task);
+  console.log(`[TASK] ${task.task_id} cancelled`);
+}
+
+/**
+ * Queued tasks clear_queue cancels for a robot: those pinned to it. A queued
+ * stop stays: it's how an operator pauses the robot, and Resume releases it.
+ */
+function clearableTasks(robotId: string): FarmTask[] {
+  return queue.all().filter((t) => t.pinned_robot === robotId && t.type !== "stop");
+}
+
 /** Last state published per robot, to publish only on change */
 const publishedState = new Map<string, string>();
 
@@ -135,6 +153,8 @@ function publishStates() {
       status: s.status,
       task: t ? { task_id: t.task_id, type: t.type, target_node: t.target_node, status: t.status } : null,
       expected_path: s.expected_path,
+      queued_tasks: clearableTasks(robotId).length,
+      plant: plantSchedule(robotId),
     };
     const key = JSON.stringify(update);
     if (publishedState.get(robotId) === key) continue;
@@ -595,17 +615,9 @@ function onRemoteCommand(raw: unknown, topic: string) {
       console.log(`[REMOTE] Cancel needs a robot_id or task_id`);
       return;
     }
-    const finish = (task: FarmTask) => {
-      task.status = TaskStatus.CANCELLED;
-      task.completed_at = Date.now();
-      task.error = `Cancelled by ${msg.issued_by}`;
-      recordFinished(task);
-      console.log(`[TASK] ${task.task_id} cancelled`);
-    };
-
     const queued = taskId ? queue.remove(taskId) : null;
     if (queued) {
-      finish(queued);
+      cancelTask(queued, msg.issued_by);
       return;
     }
     let found = false;
@@ -620,11 +632,30 @@ function onRemoteCommand(raw: unknown, topic: string) {
       state.assigned_task = null;
       state.expected_path = [];
       state.waypoints_hit = [];
-      finish(task);
+      cancelTask(task, msg.issued_by);
       sendCancel(robotId, task.task_id);
       found = true;
     }
     if (!found) console.log(`[REMOTE] Nothing to cancel`);
+    return;
+  }
+
+  // Clear queue: cancel the tasks waiting for one robot, each as Cancel task
+  // would, so the plant scheduler counts cleared care as given rather than
+  // queuing it again at once (a grow only for its duration of light). Never farm-wide, and never the assigned task: Cancel task
+  // does that, telling the robot. Queued tasks aren't on the robot, so it
+  // isn't told; if one ever reports a cleared task, telemetry cancels it.
+  if (msg.command.command === "clear_queue") {
+    if (!msg.robot_id) {
+      console.log(`[REMOTE] clear_queue needs a robot_id`);
+      return;
+    }
+    const cleared = clearableTasks(msg.robot_id);
+    for (const task of cleared) {
+      queue.remove(task.task_id);
+      cancelTask(task, msg.issued_by);
+    }
+    console.log(`[QUEUE] Cleared ${cleared.length} task(s) queued for ${msg.robot_id}`);
     return;
   }
 
@@ -728,6 +759,22 @@ function onRemoteCommand(raw: unknown, topic: string) {
 
 // Empty when the scheduler settings are bad: then it never runs.
 const plants = validatePlants(config, graph);
+
+/** The robot's plant schedule for its published state; null when it has none */
+function plantSchedule(robotId: string): RobotPlantSchedule | null {
+  const plan = plants.find((p) => p.robot_id === robotId);
+  if (!plan) return null;
+  const s = plan.schedule;
+  return {
+    plant_type: plan.plant_type,
+    water_node: plan.water_node,
+    grow_node: plan.grow_node,
+    water_interval_ms: s.water_interval_ms,
+    water_duration_ms: s.water_duration_ms,
+    light_interval_ms: s.light_interval_ms,
+    light_duration_ms: s.light_duration_ms,
+  };
+}
 
 function runScheduler() {
   const now = Date.now();

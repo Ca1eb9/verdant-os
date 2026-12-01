@@ -228,6 +228,10 @@ npm run orch
   for the dashboard's map.
 - The plant scheduler queues water and grow tasks for each robot in
   `robot_plants` ([state machine](orchestrator/docs/state-machine.md#6-plant-scheduler), section 6).
+- Each robot's retained state (`farm/robot/{id}/state`) also carries
+  `queued_tasks`, how many queued tasks `clear_queue` would cancel, and
+  `plant`, its plant schedule (`null` without one), for the dashboard. The
+  Supabase bridge doesn't mirror these two yet.
 - Queued, assigned and finished tasks, and each robot's open lost, error and
   unknown-node alerts, are saved to `farm-controller/orchestrator-state.json`
   (gitignored) and restored on restart. "Robot recovered" resolves an open

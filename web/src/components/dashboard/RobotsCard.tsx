@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePreferences } from "@/components/preferences/PreferencesProvider";
 import { useFarmLive } from "@/hooks/useFarmLive";
 import { resolveNode } from "@/lib/farm/navigation";
-import { isStale, statusLabel } from "@/lib/farm/robots";
+import { describeSchedule, isStale, plantLabel, statusLabel } from "@/lib/farm/robots";
 import styles from "@/components/dashboard/DashboardView.module.css";
 
 export function RobotsCard() {
@@ -42,6 +42,15 @@ export function RobotsCard() {
                   {node ? node.id : "Position unknown"} · Battery {Math.round(robot.batteryPct)}%
                 </span>
                 {air && <span className={styles.metricLabel}>Air {air}</span>}
+                {/* Missing when the orchestrator doesn't say (remotely, or an older one): show nothing */}
+                {robot.schedule ? (
+                  <span className={styles.schedule} title={describeSchedule(robot.schedule).join("\n")}>
+                    <span className={styles.scheduleDot} aria-hidden="true" />
+                    {plantLabel(robot.schedule)} schedule
+                  </span>
+                ) : robot.schedule === null ? (
+                  <span className={styles.metricLabel}>No plant schedule</span>
+                ) : null}
               </li>
             );
           })}

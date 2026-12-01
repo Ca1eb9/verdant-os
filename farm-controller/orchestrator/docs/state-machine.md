@@ -81,7 +81,7 @@ stateDiagram-v2
     pending --> assigned : dispatched - robot idle, no task, node known,<br/>task pinned to it or unpinned, retry delay over,<br/>battery above low + margin (stop and dock exempt)
     pending --> completed : return_to_dock dispatched<br/>while the robot is at a dock node
     pending --> failed : navigate dispatched<br/>with no path to the target
-    pending --> cancelled : cancel with this task_id
+    pending --> cancelled : cancel with this task_id,<br/>or clear_queue for its robot (not a stop)
 
     state "Held by a robot" as Held {
         assigned --> in_progress : telemetry - robot working<br/>with this task_id
@@ -215,6 +215,7 @@ From `farm/commands/local` (dashboard on the farm network) and
 | `elevator_arrived` | Farm network only, like `jog`: sent straight to the named robot, never queued. |
 | `charge_complete` | Always sent straight to the robot(s), like `resume`: ends a dock trip as if it had charged |
 | `cancel` | Needs a `robot_id` or `task_id`. Cancels that queued or assigned task, or the robot's current task, including while `lost`. Refused for an assigned stop task (use `resume`) |
+| `clear_queue` | Needs a `robot_id`. Cancels every task queued for that robot (pinned to it, not yet assigned), each as `cancel` would, so the plant scheduler counts cleared care as given. Keeps a queued stop (use `resume`) and the assigned task (use `cancel`). Never sent to the robot: queued tasks aren't on it, and if it ever reports one, telemetry sends it `cancel`. The dashboard offers it on FarmNet only; the Supabase bridge and the remote route don't accept it yet |
 | `jog` | Only from `farm/commands/local` and for a known robot; sent straight to it, never queued |
 | `connect_controller` | Same as `jog`: the robot looks for its Bluetooth controller for 10 s |
 

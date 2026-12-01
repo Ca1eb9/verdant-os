@@ -56,7 +56,9 @@ export type GrowthStage = "seedling" | "vegetative" | "mature" | "harvest_ready"
 export type CommandType =
   | "navigate" | "return_to_dock" | "stop" | "resume" | "cancel" | "jog" | "connect_controller"
   | "charge_complete"
-  | "elevator_arrived";
+  | "elevator_arrived"
+  /** Orchestrator only, never sent to a robot: cancel the tasks queued for the robot, except a queued stop */
+  | "clear_queue";
 
 export type JogDirection = "forward" | "backward";
 
@@ -122,7 +124,22 @@ export interface RobotStateUpdate {
   /** Task the orchestrator has assigned to this robot */
   task: { task_id: string; type: TaskType; target_node?: string; status: TaskStatus } | null;
   expected_path: string[];
+  /** Tasks queued for this robot that clear_queue would cancel. Missing from an older orchestrator */
+  queued_tasks?: number;
+  /** Its plant and care schedule, or null when it has none. Missing from an older orchestrator */
+  plant?: RobotPlantSchedule | null;
   timestamp: number;
+}
+
+/** A robot's plant and the schedule the orchestrator's plant scheduler cares for it on */
+export interface RobotPlantSchedule {
+  plant_type: PlantType;
+  water_node: string;
+  grow_node: string;
+  water_interval_ms: number;
+  water_duration_ms: number;
+  light_interval_ms: number;
+  light_duration_ms: number;
 }
 
 /** Published by elevator to farm/elevator/{id}/telemetry */

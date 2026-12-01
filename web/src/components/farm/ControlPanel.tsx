@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { CommandError, type CommandRecord, type CommandRequest, type FarmDataSource } from "@/lib/farm/data-source";
 import type { Scene } from "@/lib/farm/map/layout";
 import { dijkstra, resolveNode, type NavGraph } from "@/lib/farm/navigation";
-import { describeTask, isStale, statusLabel, type RobotView } from "@/lib/farm/robots";
+import { describeSchedule, describeTask, isStale, plantLabel, statusLabel, type RobotView } from "@/lib/farm/robots";
 import type {
   ActionAtTarget,
   FarmTopology,
@@ -71,6 +71,7 @@ const COMMAND_LABEL: Record<RobotCommand["command"], string> = {
   connect_controller: "Connect to RC",
   elevator_arrived: "Elevator arrived",
   charge_complete: "Charge complete",
+  clear_queue: "Clear queue",
 };
 
 function readKey() {
@@ -135,6 +136,7 @@ export function ControlPanel({
   const [goImmediate, setGoImmediate] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const [confirmingManual, setConfirmingManual] = useState(false);
   const [manualArmed, setManualArmed] = useState(false);
   const [jogging, setJogging] = useState<JogDirection | null>(null);
@@ -165,6 +167,11 @@ export function ControlPanel({
   const taskText = task ? robot?.taskLabel ?? describeTask(task) : null;
   // a new robot or task needs a fresh confirmation
   useEffect(() => setConfirmingCancel(false), [selectedRobotId, task?.id]);
+  // Only the orchestrator's state says what's queued (FarmNet; remotely it's
+  // missing). A new robot or count needs a fresh confirmation, so the operator
+  // confirms the number they see.
+  const queued = robot?.queuedTasks;
+  useEffect(() => setConfirmingClear(false), [selectedRobotId, queued]);
 
   const refreshRecent = useCallback(async () => {
     try {
@@ -405,6 +412,22 @@ export function ControlPanel({
     );
   };
 
+  // Only the orchestrator acts on it, so it works with the robot offline too
+  const canClear = localMode && queued !== undefined && queued > 0;
+  const clearTitle = !canClear
+    ? "No tasks are queued for this robot."
+    : `Cancels the ${queued === 1 ? "task" : `${queued} tasks`} waiting for this robot. The current task and a pending stop stay. Cleared plant care counts as given, and the plant scheduler still queues what the plant needs next.`;
+
+  const sendClear = () => {
+    if (!robot || !canClear) return;
+    if (!confirmingClear) {
+      setConfirmingClear(true);
+      return;
+    }
+    setConfirmingClear(false);
+    void send({ robot_id: robot.id, command: { command: "clear_queue", priority: "critical", immediate: true } });
+  };
+
   const sendGo = () => {
     if (!robot || !target || !action) return;
     if (goImmediate && !confirming) {
@@ -499,6 +522,19 @@ export function ControlPanel({
               {robot?.controllerConnected === undefined ? "—" : robot.controllerConnected ? "Connected" : "Not connected"}
             </dd>
           </div>
+          <div className={styles.wide}>
+            <dt>Plant schedule</dt>
+            <dd>
+              {robot?.schedule ? (
+                <>
+                  {plantLabel(robot.schedule)}
+                  {describeSchedule(robot.schedule).map((line) => (
+                    <small key={line} className={styles.factNote}>{line}</small>
+                  ))}
+                </>
+              ) : robot?.schedule === null ? "None" : "—"}
+            </dd>
+          </div>
         </dl>
       </section>
 
@@ -570,6 +606,27 @@ export function ControlPanel({
           <button type="button" className={styles.linkBtn} onClick={() => setConfirmingCancel(false)}>
             Keep task
           </button>
+        ) : null}
+        {localMode && queued !== undefined ? (
+          <>
+            <span className={styles.tip} title={clearTitle}>
+              <button
+                type="button"
+                className={`${styles.btn} ${confirmingClear ? styles.confirm : styles.caution}`}
+                disabled={!canClear || busy}
+                onClick={sendClear}
+              >
+                {confirmingClear
+                  ? `Confirm: cancel ${queued === 1 ? "1 queued task" : `${queued} queued tasks`}`
+                  : `Clear queue (${queued})`}
+              </button>
+            </span>
+            {confirmingClear ? (
+              <button type="button" className={styles.linkBtn} onClick={() => setConfirmingClear(false)}>
+                Keep queue
+              </button>
+            ) : null}
+          </>
         ) : null}
       </section>
 
