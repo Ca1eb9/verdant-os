@@ -22,6 +22,7 @@ covers how the firmware implements it and how to build and test it.
 | `bench` | The sensor and comms tasks with a stand-in nav task ([Bench test](#bench-test)) |
 | `wifitest` | WiFi alone: scan, connect with failure reasons, broker check |
 | `padtest` | The Xbox controller alone: pairs over Bluetooth LE and prints its stick, buttons and link checks |
+| `toftest` | The two distance sensors alone: prints both readings 5 times a second, for tuning the stop distances |
 
 Pick one with `-e <env>` or the env switcher in the bottom toolbar.
 
@@ -67,7 +68,8 @@ firmware/esp32/
 │   ├── drivers/                # PN532 RFID, VL53L4CX ToF, battery ADC, charge contact, AHT20, motor driver
 │   ├── bench/bench_main.cpp    # `bench` env
 │   ├── wifitest/               # `wifitest` env
-│   └── padtest/                # `padtest` env
+│   ├── padtest/                # `padtest` env
+│   └── toftest/                # `toftest` env
 ├── tools/gen_graph.mjs     # topology.json -> src/graph.cpp
 ├── test_host/              # Laptop tests (see Host tests)
 ├── docs/state-machine.md   # Robot state machine diagrams
