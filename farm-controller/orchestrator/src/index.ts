@@ -33,6 +33,8 @@ import {
   extractIdFromTopic,
   buildGraph,
   dijkstra,
+  elevatorInService,
+  ridesElevator,
   type NavGraph,
   createMqttClient,
   type TypedMqttClient,
@@ -72,6 +74,21 @@ const topology: FarmTopology = JSON.parse(
   readFileSync(new URL(TOPOLOGY_PATH, import.meta.url), "utf-8")
 );
 const graph = buildGraph(topology);
+/** Where robots start and charge: routes for a robot that hasn't read a tag are judged from here */
+const dockId = topology.nodes.find((n) => n.type === "dock")?.id ?? null;
+// Read once: a change to topology.json needs a restart, like the rest of it
+const elevatorUsable = elevatorInService(topology);
+if (topology.elevator_in_service !== undefined && typeof topology.elevator_in_service !== "boolean") {
+  console.error(`[ORCH] topology elevator_in_service must be true or false, got ` +
+    `${JSON.stringify(topology.elevator_in_service)}: treating the elevator as out of service`);
+}
+
+/** Why a task can't be driven along this route in this farm's setup, or null */
+function routeProblem(path: readonly string[], target: string | undefined): string | null {
+  return !elevatorUsable && ridesElevator(graph, path)
+    ? `reaching ${target} needs the elevator, which is out of service`
+    : null;
+}
 const nodeIds: ReadonlySet<string> = new Set(graph.nodes.keys());
 const completedTasks: FarmTask[] = []
 
@@ -379,6 +396,21 @@ function dispatchTask(state: RobotState, task: FarmTask) {
         robotId,
         severity: AlertSeverity.WARNING,
         message: `Task ${task.task_id} failed: ${task.error}`,
+      }]);
+      return;
+    }
+    // Checked again here: the robot may have moved since the task was queued
+    const problem = routeProblem(found, task.target_node);
+    if (problem) {
+      task.status = TaskStatus.FAILED;
+      task.completed_at = Date.now();
+      task.error = problem;
+      recordFinished(task);
+      executeEffects(robotId, [{
+        type: "publish_alert",
+        robotId,
+        severity: AlertSeverity.WARNING,
+        message: `Task ${task.task_id} failed: ${problem}`,
       }]);
       return;
     }
@@ -704,6 +736,15 @@ function onRemoteCommand(raw: unknown, topic: string) {
       console.log(`[REMOTE] Duplicate task ${msg.id}, ignored`);
       return;
     }
+    // Refused now rather than queued to fail later, from where the robot is
+    // (the dock if it's unknown or not named). Dispatch checks again.
+    const from = (msg.robot_id && robots.get(msg.robot_id)?.current_node) || dockId;
+    const route = from ? dijkstra(graph, from, msg.command.target_node) : null;
+    const problem = route ? routeProblem(route, msg.command.target_node) : null;
+    if (problem) {
+      console.log(`[REMOTE] Refused: ${problem}`);
+      return;
+    }
 
     // Immediate: compute path and send directly, no queue
     if (msg.immediate && msg.robot_id) {
@@ -758,7 +799,7 @@ function onRemoteCommand(raw: unknown, topic: string) {
 // --- Plant scheduler -----------------------------------------
 
 // Empty when the scheduler settings are bad: then it never runs.
-const plants = validatePlants(config, graph);
+const plants = validatePlants(config, graph, elevatorUsable);
 
 /** The robot's plant schedule for its published state; null when it has none */
 function plantSchedule(robotId: string): RobotPlantSchedule | null {

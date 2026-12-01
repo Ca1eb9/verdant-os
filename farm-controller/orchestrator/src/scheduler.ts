@@ -27,6 +27,7 @@ import {
   TaskPriority,
   TaskStatus,
   dijkstra,
+  ridesElevator,
 } from "@farm/shared";
 
 export interface PlantPlan extends RobotPlant {
@@ -37,8 +38,12 @@ function isPositive(n: unknown): n is number {
   return typeof n === "number" && Number.isFinite(n) && n > 0;
 }
 
-/** Plans for the valid robot_plants entries; logs and skips the rest */
-export function validatePlants(config: OrchestratorConfig, graph: NavGraph): PlantPlan[] {
+/**
+ * Plans for the valid robot_plants entries; logs and skips the rest.
+ * elevatorUsable false (topology elevator_in_service): a plant whose nodes
+ * are only reached by riding the elevator is skipped, so it's never scheduled.
+ */
+export function validatePlants(config: OrchestratorConfig, graph: NavGraph, elevatorUsable: boolean): PlantPlan[] {
   // A bad interval would run the scheduler every millisecond: refuse it all.
   if (!isPositive(config.scheduler_interval_ms) || !isPositive(config.task_retry_delay_ms)) {
     console.error("[SCHED] scheduler_interval_ms and task_retry_delay_ms must be positive " +
@@ -47,7 +52,7 @@ export function validatePlants(config: OrchestratorConfig, graph: NavGraph): Pla
   }
   const plans: PlantPlan[] = [];
   for (const raw of Array.isArray(config.robot_plants) ? config.robot_plants : []) {
-    const plan = planFor(raw, config, graph);
+    const plan = planFor(raw, config, graph, elevatorUsable);
     if (typeof plan === "string") {
       console.warn(`[SCHED] Skipping robot_plants entry ${JSON.stringify(raw)}: ${plan}`);
     } else if (plans.some((q) => q.robot_id === plan.robot_id)) {
@@ -60,7 +65,9 @@ export function validatePlants(config: OrchestratorConfig, graph: NavGraph): Pla
 }
 
 /** The plan for one entry, or what's wrong with it */
-function planFor(raw: unknown, config: OrchestratorConfig, graph: NavGraph): PlantPlan | string {
+function planFor(
+  raw: unknown, config: OrchestratorConfig, graph: NavGraph, elevatorUsable: boolean,
+): PlantPlan | string {
   const p = (raw ?? {}) as Partial<RobotPlant>;
   if (typeof p.robot_id !== "string" || !p.robot_id) return "no robot_id";
   if (!Object.values(PlantType).includes(p.plant_type as PlantType)) return "unknown plant_type";
@@ -79,8 +86,13 @@ function planFor(raw: unknown, config: OrchestratorConfig, graph: NavGraph): Pla
     return "grow_node must exist and not be an elevator or the dock";
   }
   const dock = [...graph.nodes.values()].find((n) => n.type === "dock");
-  if (dock && (!dijkstra(graph, dock.id, water.id) || !dijkstra(graph, dock.id, grow.id))) {
+  const toWater = dock ? dijkstra(graph, dock.id, water.id) : null;
+  const toGrow = dock ? dijkstra(graph, dock.id, grow.id) : null;
+  if (dock && (!toWater || !toGrow)) {
     return "water_node or grow_node can't be reached from the dock";
+  }
+  if (!elevatorUsable && [toWater, toGrow].some((route) => route && ridesElevator(graph, route))) {
+    return "water_node or grow_node needs the elevator, which is out of service (topology.json)";
   }
   return { ...(p as RobotPlant), schedule: s };
 }

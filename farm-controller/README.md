@@ -226,6 +226,15 @@ npm run orch
   `[FATAL] Bad orchestrator config`, and an unknown key only warns.
 - It publishes `topology.json` (retained) to `farm/system/topology` at startup,
   for the dashboard's map.
+- **Elevator out of service:** `"elevator_in_service": false` in
+  `topology.json` (missing or `true`: in service; anything else counts as
+  out). No task may then route through the elevator: the orchestrator refuses
+  a navigate whose route from the robot (or the dock, before its first tag)
+  rides it, fails a queued one with a warning if the robot has moved so its
+  route would, and skips a `robot_plants` entry that needs it. The dashboard
+  reads the same key from the topology and won't send those targets. The
+  robot isn't involved: it only drives routes it's given. A change needs an
+  orchestrator restart.
 - The plant scheduler queues water and grow tasks for each robot in
   `robot_plants` ([state machine](orchestrator/docs/state-machine.md#6-plant-scheduler), section 6).
 - Each robot's retained state (`farm/robot/{id}/state`) also carries

@@ -375,6 +375,12 @@ export interface FarmTopology {
   name: string;
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /**
+   * false: robots can't ride the elevator (e.g. it's parked on another level),
+   * so no task may route through it. Missing or true: in service. Any other
+   * value counts as out of service.
+   */
+  elevator_in_service?: boolean;
 }
 
 export interface PlantRecord {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { CommandError, type CommandRecord, type CommandRequest, type FarmDataSource } from "@/lib/farm/data-source";
 import type { Scene } from "@/lib/farm/map/layout";
-import { dijkstra, resolveNode, type NavGraph } from "@/lib/farm/navigation";
+import { dijkstra, elevatorInService, resolveNode, ridesElevator, type NavGraph } from "@/lib/farm/navigation";
 import { describeSchedule, describeTask, isStale, plantLabel, statusLabel, type RobotView } from "@/lib/farm/robots";
 import type {
   ActionAtTarget,
@@ -255,7 +255,22 @@ export function ControlPanel({
       : online
         ? `Cancels "${taskText}". The robot drops it right away.`
         : `Cancels "${taskText}". The robot is offline and drops it when it reconnects.`;
-  const canGo = online && Boolean(target) && target?.id !== node?.id && Boolean(action);
+  // The elevator out of service (topology elevator_in_service): a target the
+  // robot would only reach by riding it can't be sent. Judged from the robot's
+  // node, or the dock before its first tag, as the orchestrator does; it
+  // refuses these too.
+  const elevatorUsable = elevatorInService(topology);
+  const routeFrom = node?.id ?? dockNode?.id;
+  const needsRide = (n: GraphNode) => {
+    if (elevatorUsable || !routeFrom) return false;
+    const route = dijkstra(graph, routeFrom, n.id);
+    return Boolean(route && ridesElevator(graph, route));
+  };
+  const targetBlocked = target ? needsRide(target) : false;
+  const blockedText = target
+    ? `Not possible in this farm's setup: reaching ${target.id} needs the elevator, which is out of service.`
+    : "";
+  const canGo = online && Boolean(target) && target?.id !== node?.id && Boolean(action) && !targetBlocked;
 
   const sendStop = () =>
     robot &&
@@ -430,6 +445,10 @@ export function ControlPanel({
 
   const sendGo = () => {
     if (!robot || !target || !action) return;
+    if (targetBlocked) {
+      setMessage({ tone: "error", text: blockedText });
+      return;
+    }
     if (goImmediate && !confirming) {
       setConfirming(true);
       return;
@@ -735,7 +754,7 @@ export function ControlPanel({
               <optgroup key={group.label} label={group.label}>
                 {group.nodes.map((n) => (
                   <option key={n.id} value={n.id}>
-                    {n.id} ({n.type})
+                    {n.id} ({n.type}){needsRide(n) ? " · needs the elevator" : ""}
                   </option>
                 ))}
               </optgroup>
@@ -809,6 +828,11 @@ export function ControlPanel({
           <button type="button" className={styles.linkBtn} onClick={() => setConfirming(false)}>
             Cancel
           </button>
+        ) : null}
+        {targetBlocked ? (
+          <p className={`${styles.message} ${styles.messageError}`} role="status">
+            {blockedText}
+          </p>
         ) : null}
       </section>
 

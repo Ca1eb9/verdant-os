@@ -29,6 +29,20 @@ export function buildGraph(topology: FarmTopology): NavGraph {
   return { nodes, adjacency };
 }
 
+/** Robots may ride the elevator: elevator_in_service missing or true, anything else is out of service */
+export function elevatorInService(topology: FarmTopology): boolean {
+  return topology.elevator_in_service === undefined || topology.elevator_in_service === true;
+}
+
+/**
+ * The route rides an elevator: two elevator nodes in a row. Starting or ending
+ * on one elevator tag isn't a ride (elevator nodes are never targets anyway).
+ */
+export function ridesElevator(graph: NavGraph, path: readonly string[]): boolean {
+  return path.some((id, i) => i > 0 &&
+    graph.nodes.get(id)?.type === "elevator" && graph.nodes.get(path[i - 1])?.type === "elevator");
+}
+
 export function nodeByTag(graph: NavGraph, tagId: string): GraphNode | undefined {
   for (const node of graph.nodes.values()) {
     if (node.tag_id === tagId) return node;
