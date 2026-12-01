@@ -583,7 +583,10 @@ export function ControlPanel({
           </button>
         </span>
         {MANUAL_ELEVATOR && onElevator ? (
-          <span title="Press once the elevator has stopped at the robot's next level and it is safe to drive off. The robot waits on the elevator until then.">
+          <span
+            className={styles.tip}
+            title="Press once the elevator has stopped at the robot's next level and it is safe to drive off. The robot waits on the elevator until then."
+          >
             <button type="button" className={styles.btn} disabled={busy} onClick={sendElevatorArrived}>
               Elevator arrived
             </button>
