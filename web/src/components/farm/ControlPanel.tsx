@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { CommandError, type CommandRecord, type CommandRequest, type FarmDataSource } from "@/lib/farm/data-source";
 import type { Scene } from "@/lib/farm/map/layout";
-import { dijkstra, elevatorInService, resolveNode, ridesElevator, type NavGraph } from "@/lib/farm/navigation";
+import { dijkstra, isPassiveElevator, needsActiveElevator, resolveNode, type NavGraph } from "@/lib/farm/navigation";
 import { describeSchedule, describeTask, isStale, plantLabel, statusLabel, type RobotView } from "@/lib/farm/robots";
 import type {
   ActionAtTarget,
@@ -255,20 +255,20 @@ export function ControlPanel({
       : online
         ? `Cancels "${taskText}". The robot drops it right away.`
         : `Cancels "${taskText}". The robot is offline and drops it when it reconnects.`;
-  // The elevator out of service (topology elevator_in_service): a target the
-  // robot would only reach by riding it can't be sent. Judged from the robot's
-  // node, or the dock before its first tag, as the orchestrator does; it
-  // refuses these too.
-  const elevatorUsable = elevatorInService(topology);
+  // A passive elevator (topology passive_elevator) only carries robots down
+  // from its top level: a target the robot would reach by riding it up can't
+  // be sent. Judged from the robot's node, or the dock before its first tag,
+  // as the orchestrator does; it refuses these too.
+  const passiveElevator = isPassiveElevator(topology);
   const routeFrom = node?.id ?? dockNode?.id;
-  const needsRide = (n: GraphNode) => {
-    if (elevatorUsable || !routeFrom) return false;
+  const needsRideUp = (n: GraphNode) => {
+    if (!passiveElevator || !routeFrom) return false;
     const route = dijkstra(graph, routeFrom, n.id);
-    return Boolean(route && ridesElevator(graph, route));
+    return Boolean(route && needsActiveElevator(graph, route));
   };
-  const targetBlocked = target ? needsRide(target) : false;
+  const targetBlocked = target ? needsRideUp(target) : false;
   const blockedText = target
-    ? `Not possible in this farm's setup: reaching ${target.id} needs the elevator, which is out of service.`
+    ? `Not possible in this farm's setup: reaching ${target.id} needs the elevator to take the robot up, and it only carries robots down.`
     : "";
   const canGo = online && Boolean(target) && target?.id !== node?.id && Boolean(action) && !targetBlocked;
 
@@ -757,7 +757,7 @@ export function ControlPanel({
               <optgroup key={group.label} label={group.label}>
                 {group.nodes.map((n) => (
                   <option key={n.id} value={n.id}>
-                    {n.id} ({n.type}){needsRide(n) ? " · needs the elevator" : ""}
+                    {n.id} ({n.type}){needsRideUp(n) ? " · elevator only goes down" : ""}
                   </option>
                 ))}
               </optgroup>

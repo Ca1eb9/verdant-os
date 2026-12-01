@@ -27,7 +27,7 @@ import {
   TaskPriority,
   TaskStatus,
   dijkstra,
-  ridesElevator,
+  needsActiveElevator,
 } from "@farm/shared";
 
 export interface PlantPlan extends RobotPlant {
@@ -40,10 +40,11 @@ function isPositive(n: unknown): n is number {
 
 /**
  * Plans for the valid robot_plants entries; logs and skips the rest.
- * elevatorUsable false (topology elevator_in_service): a plant whose nodes
- * are only reached by riding the elevator is skipped, so it's never scheduled.
+ * passiveElevator (topology passive_elevator): a plant the robot can only
+ * reach from the dock by riding the elevator up is skipped, so it's never
+ * scheduled.
  */
-export function validatePlants(config: OrchestratorConfig, graph: NavGraph, elevatorUsable: boolean): PlantPlan[] {
+export function validatePlants(config: OrchestratorConfig, graph: NavGraph, passiveElevator: boolean): PlantPlan[] {
   // A bad interval would run the scheduler every millisecond: refuse it all.
   if (!isPositive(config.scheduler_interval_ms) || !isPositive(config.task_retry_delay_ms)) {
     console.error("[SCHED] scheduler_interval_ms and task_retry_delay_ms must be positive " +
@@ -52,7 +53,7 @@ export function validatePlants(config: OrchestratorConfig, graph: NavGraph, elev
   }
   const plans: PlantPlan[] = [];
   for (const raw of Array.isArray(config.robot_plants) ? config.robot_plants : []) {
-    const plan = planFor(raw, config, graph, elevatorUsable);
+    const plan = planFor(raw, config, graph, passiveElevator);
     if (typeof plan === "string") {
       console.warn(`[SCHED] Skipping robot_plants entry ${JSON.stringify(raw)}: ${plan}`);
     } else if (plans.some((q) => q.robot_id === plan.robot_id)) {
@@ -66,7 +67,7 @@ export function validatePlants(config: OrchestratorConfig, graph: NavGraph, elev
 
 /** The plan for one entry, or what's wrong with it */
 function planFor(
-  raw: unknown, config: OrchestratorConfig, graph: NavGraph, elevatorUsable: boolean,
+  raw: unknown, config: OrchestratorConfig, graph: NavGraph, passiveElevator: boolean,
 ): PlantPlan | string {
   const p = (raw ?? {}) as Partial<RobotPlant>;
   if (typeof p.robot_id !== "string" || !p.robot_id) return "no robot_id";
@@ -91,8 +92,8 @@ function planFor(
   if (dock && (!toWater || !toGrow)) {
     return "water_node or grow_node can't be reached from the dock";
   }
-  if (!elevatorUsable && [toWater, toGrow].some((route) => route && ridesElevator(graph, route))) {
-    return "water_node or grow_node needs the elevator, which is out of service (topology.json)";
+  if (passiveElevator && [toWater, toGrow].some((route) => route && needsActiveElevator(graph, route))) {
+    return "water_node or grow_node needs the elevator to go up, and it's passive (topology.json)";
   }
   return { ...(p as RobotPlant), schedule: s };
 }

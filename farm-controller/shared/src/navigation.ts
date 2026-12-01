@@ -79,18 +79,28 @@ export function buildGraph(topology: FarmTopology): NavGraph {
   return { nodes, adjacency };
 }
 
-/** Robots may ride the elevator: elevator_in_service missing or true, anything else is out of service */
-export function elevatorInService(topology: FarmTopology): boolean {
-  return topology.elevator_in_service === undefined || topology.elevator_in_service === true;
+/** The elevator is passive (topology passive_elevator): anything but missing or false counts, the safe reading */
+export function isPassiveElevator(topology: FarmTopology): boolean {
+  return topology.passive_elevator !== undefined && topology.passive_elevator !== false;
 }
 
 /**
- * The route rides an elevator: two elevator nodes in a row. Starting or ending
- * on one elevator tag isn't a ride (elevator nodes are never targets anyway).
+ * The route rides the elevator in a way a passive one can't: boarding it
+ * anywhere but the top level of its shaft, where it waits. So riding up, or
+ * down from a middle level. A ride is two or more elevator nodes in a row;
+ * starting or ending on one elevator tag isn't one.
  */
-export function ridesElevator(graph: NavGraph, path: readonly string[]): boolean {
-  return path.some((id, i) => i > 0 &&
-    graph.nodes.get(id)?.type === "elevator" && graph.nodes.get(path[i - 1])?.type === "elevator");
+export function needsActiveElevator(graph: NavGraph, path: readonly string[]): boolean {
+  const isElevator = (id: string | undefined) => id !== undefined && graph.nodes.get(id)?.type === "elevator";
+  return path.some((id, i) => {
+    // A ride boards at path[i - 1]: the first of a run of elevator nodes
+    if (i === 0 || !isElevator(id) || !isElevator(path[i - 1]) || isElevator(path[i - 2])) return false;
+    const board = graph.nodes.get(path[i - 1])!;
+    const top = Math.max(...[...graph.nodes.values()]
+      .filter((n) => n.type === "elevator" && n.x === board.x && n.y === board.y)
+      .map((n) => n.z));
+    return board.z !== top;
+  });
 }
 
 /** Find the node that corresponds to a given RFID tag */

@@ -208,7 +208,7 @@ From `farm/commands/local` (dashboard on the farm network) and
 
 | Command | Handling |
 |---|---|
-| `navigate` | Unknown target or duplicate id: ignored. With the elevator out of service, a target whose route from the robot (or the dock, before its first tag) rides it: refused, before an immediate one touches the current task. Immediate: dispatched now, the current task goes back to the queue. Otherwise: queued, pinned to `robot_id` if given |
+| `navigate` | Unknown target or duplicate id: ignored. With a passive elevator, a target whose route from the robot (or the dock, before its first tag) rides it up, or boards it below its top level: refused, before an immediate one touches the current task. Immediate: dispatched now, the current task goes back to the queue. Otherwise: queued, pinned to `robot_id` if given |
 | `stop` | Immediate: sent to the robot(s). Otherwise: a stop task per robot (the dashboard sends it as critical), run when the robot is next idle ("pause after the current task"). A robot with no `current_node` yet (initializing) never takes queued work, so it gets the stop straight away |
 | `return_to_dock` | Immediate: sent to the robot(s). Otherwise: a dock task per robot |
 | `resume` | Always sent straight to the robot(s); also ends `manual` |
@@ -249,7 +249,7 @@ queue only assigns care to a charged robot.
 
 At startup each `robot_plants` entry is checked (known plant type with a
 schedule, `water_node` a water node, `grow_node` not an elevator or the dock,
-both reachable from the dock, and with the elevator out of service neither
-route riding it); a bad entry is logged and skipped. If
+both reachable from the dock, and with a passive elevator neither route
+riding it up); a bad entry is logged and skipped. If
 `scheduler_interval_ms` or `task_retry_delay_ms` isn't a positive number, the
 scheduler doesn't run at all (logged as an error).

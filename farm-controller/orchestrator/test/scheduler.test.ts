@@ -12,8 +12,8 @@ import {
   TaskStatus,
   buildGraph,
   dijkstra,
-  elevatorInService,
-  ridesElevator,
+  isPassiveElevator,
+  needsActiveElevator,
 } from "@farm/shared";
 import { loadConfig } from "../src/config.js";
 import { nextTask, validatePlants, type PlantPlan } from "../src/scheduler.js";
@@ -39,7 +39,7 @@ function config(robotPlants: unknown[], schedules: unknown[] = [BASIL]): Orchest
   return { ...loadConfig(), plant_schedules: schedules, robot_plants: robotPlants } as OrchestratorConfig;
 }
 
-const plan: PlantPlan = validatePlants(config([ENTRY]), graph, true)[0];
+const plan: PlantPlan = validatePlants(config([ENTRY]), graph, false)[0];
 const NOW = 100 * 24 * HOUR;
 
 function done(
@@ -65,7 +65,7 @@ function done(
 describe("validatePlants", () => {
   it("accepts the checked-in config", () => {
     const path = fileURLToPath(new URL("../../orchestrator-config.json", import.meta.url));
-    const plans = validatePlants(loadConfig(path), graph, true);
+    const plans = validatePlants(loadConfig(path), graph, false);
     assert.equal(plans.length, 1);
     assert.equal(plans[0].schedule.plant_type, "basil");
   });
@@ -83,26 +83,26 @@ describe("validatePlants", () => {
       null,
       "robot-1",
     ];
-    assert.deepEqual(validatePlants(config(bad), graph, true), []);
-    assert.equal(validatePlants(config([ENTRY, ENTRY]), graph, true).length, 1);
-    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, light_duration_ms: 25 * HOUR }]), graph, true), []);
-    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, water_interval_ms: -1 }]), graph, true), []);
-    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, water_duration_ms: 4 * HOUR }]), graph, true), []);
-    assert.deepEqual(validatePlants({ ...config([]), robot_plants: "x" } as never, graph, true), []);
+    assert.deepEqual(validatePlants(config(bad), graph, false), []);
+    assert.equal(validatePlants(config([ENTRY, ENTRY]), graph, false).length, 1);
+    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, light_duration_ms: 25 * HOUR }]), graph, false), []);
+    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, water_interval_ms: -1 }]), graph, false), []);
+    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, water_duration_ms: 4 * HOUR }]), graph, false), []);
+    assert.deepEqual(validatePlants({ ...config([]), robot_plants: "x" } as never, graph, false), []);
   });
 
-  it("skips a plant only reached by riding the elevator while it's out of service", () => {
+  it("skips a plant only reached by riding a passive elevator up", () => {
     const upstairs = { ...ENTRY, water_node: "water-11", grow_node: "cp-11" };
-    assert.equal(validatePlants(config([upstairs]), graph, true).length, 1);
-    assert.deepEqual(validatePlants(config([upstairs]), graph, false), []);
+    assert.equal(validatePlants(config([upstairs]), graph, false).length, 1);
+    assert.deepEqual(validatePlants(config([upstairs]), graph, true), []);
     // Level 0 needs no ride: still scheduled
-    assert.equal(validatePlants(config([ENTRY]), graph, false).length, 1);
+    assert.equal(validatePlants(config([ENTRY]), graph, true).length, 1);
   });
 
   it("turns the scheduler off for a bad interval", () => {
     for (const bad of [0, -1, NaN, "60000", undefined]) {
-      assert.deepEqual(validatePlants({ ...config([ENTRY]), scheduler_interval_ms: bad } as never, graph, true), []);
-      assert.deepEqual(validatePlants({ ...config([ENTRY]), task_retry_delay_ms: bad } as never, graph, true), []);
+      assert.deepEqual(validatePlants({ ...config([ENTRY]), scheduler_interval_ms: bad } as never, graph, false), []);
+      assert.deepEqual(validatePlants({ ...config([ENTRY]), task_retry_delay_ms: bad } as never, graph, false), []);
     }
   });
 });
@@ -203,20 +203,30 @@ describe("nextTask", () => {
   });
 });
 
-describe("ridesElevator", () => {
-  it("is a ride only with two elevator nodes in a row", () => {
-    assert.equal(ridesElevator(graph, dijkstra(graph, "dock-1", "cp-11")!), true);
-    assert.equal(ridesElevator(graph, dijkstra(graph, "dock-1", "cp-02")!), false);
+describe("needsActiveElevator", () => {
+  const route = (g: typeof graph, from: string, to: string) => dijkstra(g, from, to)!;
+
+  it("refuses riding up, and allows riding down from the top", () => {
+    assert.equal(needsActiveElevator(graph, route(graph, "dock-1", "cp-11")), true);
+    assert.equal(needsActiveElevator(graph, route(graph, "cp-11", "dock-1")), false);
+    assert.equal(needsActiveElevator(graph, route(graph, "dock-1", "cp-02")), false);
     // Driving away from the elevator's level-0 tag isn't a ride
-    assert.equal(ridesElevator(graph, dijkstra(graph, "elev-1-L0", "cp-01")!), false);
-    // From level 1 back down is
-    assert.equal(ridesElevator(graph, dijkstra(graph, "cp-11", "dock-1")!), true);
+    assert.equal(needsActiveElevator(graph, route(graph, "elev-1-L0", "cp-01")), false);
   });
 
-  it("counts only a missing or true elevator_in_service as in service", () => {
-    assert.equal(elevatorInService({ ...topology, elevator_in_service: undefined }), true);
-    assert.equal(elevatorInService({ ...topology, elevator_in_service: true }), true);
-    assert.equal(elevatorInService({ ...topology, elevator_in_service: false }), false);
-    assert.equal(elevatorInService({ ...topology, elevator_in_service: "false" } as never), false);
+  it("refuses boarding on a middle level: the elevator waits at the top", () => {
+    const three = buildGraph(JSON.parse(readFileSync(new URL(
+      "../../../firmware/esp32/test_host/fixtures/three_level_topology.json", import.meta.url), "utf-8")));
+    assert.equal(needsActiveElevator(three, route(three, "cp-22", "dock-1")), false);  // top to bottom
+    assert.equal(needsActiveElevator(three, route(three, "cp-21", "cp-11")), false);   // top to middle
+    assert.equal(needsActiveElevator(three, route(three, "cp-11", "dock-1")), true);   // middle to bottom
+    assert.equal(needsActiveElevator(three, route(three, "cp-11", "cp-21")), true);    // middle to top
+  });
+
+  it("counts anything but missing or false passive_elevator as passive", () => {
+    assert.equal(isPassiveElevator({ ...topology, passive_elevator: undefined }), false);
+    assert.equal(isPassiveElevator({ ...topology, passive_elevator: false }), false);
+    assert.equal(isPassiveElevator({ ...topology, passive_elevator: true }), true);
+    assert.equal(isPassiveElevator({ ...topology, passive_elevator: "yes" } as never), true);
   });
 });

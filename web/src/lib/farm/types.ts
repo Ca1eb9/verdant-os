@@ -301,9 +301,10 @@ export interface FarmTopology {
   nodes: GraphNode[];
   edges: GraphEdge[];
   /**
-   * false: robots can't ride the elevator (e.g. it's parked on another level),
-   * so no task may route through it. Missing or true: in service. Any other
-   * value counts as out of service.
+   * true: the elevator is passive. It rests on its top level and only carries
+   * a robot down, returning up once it gets off, so no task may route through
+   * it any other way. Missing or false: it goes both ways. Any other value
+   * counts as passive.
    */
-  elevator_in_service?: boolean;
+  passive_elevator?: boolean;
 }

@@ -33,8 +33,8 @@ import {
   extractIdFromTopic,
   buildGraph,
   dijkstra,
-  elevatorInService,
-  ridesElevator,
+  isPassiveElevator,
+  needsActiveElevator,
   type NavGraph,
   createMqttClient,
   type TypedMqttClient,
@@ -77,16 +77,16 @@ const graph = buildGraph(topology);
 /** Where robots start and charge: routes for a robot that hasn't read a tag are judged from here */
 const dockId = topology.nodes.find((n) => n.type === "dock")?.id ?? null;
 // Read once: a change to topology.json needs a restart, like the rest of it
-const elevatorUsable = elevatorInService(topology);
-if (topology.elevator_in_service !== undefined && typeof topology.elevator_in_service !== "boolean") {
-  console.error(`[ORCH] topology elevator_in_service must be true or false, got ` +
-    `${JSON.stringify(topology.elevator_in_service)}: treating the elevator as out of service`);
+const passiveElevator = isPassiveElevator(topology);
+if (topology.passive_elevator !== undefined && typeof topology.passive_elevator !== "boolean") {
+  console.error(`[ORCH] topology passive_elevator must be true or false, got ` +
+    `${JSON.stringify(topology.passive_elevator)}: treating the elevator as passive`);
 }
 
 /** Why a task can't be driven along this route in this farm's setup, or null */
 function routeProblem(path: readonly string[], target: string | undefined): string | null {
-  return !elevatorUsable && ridesElevator(graph, path)
-    ? `reaching ${target} needs the elevator, which is out of service`
+  return passiveElevator && needsActiveElevator(graph, path)
+    ? `reaching ${target} needs the elevator to take the robot up, and it only carries robots down`
     : null;
 }
 const nodeIds: ReadonlySet<string> = new Set(graph.nodes.keys());
@@ -799,7 +799,7 @@ function onRemoteCommand(raw: unknown, topic: string) {
 // --- Plant scheduler -----------------------------------------
 
 // Empty when the scheduler settings are bad: then it never runs.
-const plants = validatePlants(config, graph, elevatorUsable);
+const plants = validatePlants(config, graph, passiveElevator);
 
 /** The robot's plant schedule for its published state; null when it has none */
 function plantSchedule(robotId: string): RobotPlantSchedule | null {
