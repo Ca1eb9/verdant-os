@@ -122,8 +122,9 @@ otherwise, until the next tag.
 ### ToF approach
 
 - While driving an edge it slows to `APPROACH_SPEED` once anything ahead is inside `SLOW_ZONE_CM`. Driving by hand (a jog or the controller) does the same for the rest of its pulse, and a pulse started in the slow zone starts slow.
-- After the elevator tag it creeps onto the platform until the end wall is `ELEVATOR_STOP_CM` away; `start_docking` backs onto the dock until `DOCK_STOP_CM`.
-- For those two approaches it lowers that side's stop distance (`Motion::stop_cm()`, written to `g_obstacle_*_stop_cm` for the sensor task), so the obstacle flag doesn't stop it at `OBSTACLE_STOP_CM`. Each elevator and dock tag must be read while the wall is still beyond `OBSTACLE_STOP_CM`.
+- After the elevator tag it creeps onto the platform until the end wall is `ELEVATOR_STOP_CM` away, lowering that side's stop distance (`Motion::stop_cm()`, written to `g_obstacle_*_stop_cm` for the sensor task) so the obstacle flag doesn't stop it at `OBSTACLE_STOP_CM`.
+- `start_docking` backs onto the dock until the charge contact brakes it. The rear sensor is ignored while docking (`stop_cm()` is NAN: no flag, not even a dead sensor's), as it can't measure as close as the charging pins.
+- Each elevator and dock tag must be read while the wall is still beyond `OBSTACLE_STOP_CM`.
 
 ### Faults
 
@@ -133,8 +134,8 @@ The nav loop calls `Motion::check()` every cycle and passes any fault to `NavCor
 |---|---|
 | `missed tag` | `MISSED_TAG_TIMEOUT_MS` of driving with no tag. Time with the motors held off (obstacle ahead, motor cutoff) doesn't count |
 | `no tag found` | `CREEP_TIMEOUT_MS` of creeping after boot (the robot stays `initializing`) |
-| `couldn't get onto the elevator` / `the dock` | The end wall not reached after `APPROACH_TIMEOUT_MS` of driving |
-| `can't charge: no charge contact on the dock` | At `DOCK_STOP_CM` for `CHARGE_CONTACT_TIMEOUT_MS` with the contact still open (dead charger, dirty pads). The robot can't fix this, so the orchestrator raises an alert |
+| `couldn't get onto the elevator` | The end wall not reached after `APPROACH_TIMEOUT_MS` of driving |
+| `couldn't get onto the dock` | No charge contact after `APPROACH_TIMEOUT_MS` of backing on (dead charger, dirty pads, something in the way). The orchestrator raises an alert |
 | `turn needed: not supported yet` | The next node is to the side |
 | `rear distance sensor not working` / `front distance sensor not working` | Creeping onto the dock or elevator for `APPROACH_TIMEOUT_MS` with that side's sensor dead |
 
@@ -156,17 +157,17 @@ The nav loop calls `Motion::check()` every cycle and passes any fault to `NavCor
 While `docking` or `charging` (only then: `g_charge_sense_on`), the sensor
 task reads `PIN_CHARGE_SENSE` every loop against `CHARGE_CONTACT_V` (1.8–2.3 V
 docked, under 0.5 V off; [docs/wiring/robot.md](../../docs/wiring/robot.md)).
-The pogo pins bounce, so the state is only known after `CHARGE_CONTACT_COUNT`
-readings agree, and changes only after as many. The nav task acts on the
-state, not its change:
+The state is known after `CHARGE_CONTACT_COUNT` readings agree (1: docking
+brakes at the first touch of the pins), and changes only after as many. The
+nav task acts on the state, not its change:
 
 | Contact | Status | What happens |
 |---|---|---|
 | Closed | `docking` | `on_charge_contact()`: brakes, `dock_connected` (and `task_complete` for a dock task), `charging` |
-| Open | `charging` | `on_charge_lost()`, knocked off the charger: at or above `CHARGE_RESUME_PCT` (40%), `charge_complete` and on as after a full charge; below it, back to `docking`, backing on slowly until `DOCK_STOP_CM` |
+| Open for `CHARGE_LOST_MS` (2.5 s) | `charging` | `on_charge_lost()`, knocked off the charger: at or above `CHARGE_RESUME_PCT` (40%), `charge_complete` and on as after a full charge; below it, back to `docking`, backing on slowly until the contact closes. Closed again sooner (a bounce, a quick replug): it carries on charging |
 
 A robot built without the docking parts never closes the contact, so a dock
-trip ends in the `can't charge` fault.
+trip ends in the `couldn't get onto the dock` fault.
 
 While `charging`, a battery that rises less than `CHARGE_STALL_RISE_PCT`
 (1 point) in `CHARGE_STALL_MS` (30 min) sends `charge_stalled` once, and the
@@ -213,7 +214,7 @@ The motor task (`tasks/motor_task`) applies `motor/motor_core` every `MOTOR_LOOP
 - Reversing slows to 0 over `REVERSE_RAMP_MS` first.
 - The kill flag, or the obstacle flag on the side it's driving toward, holds the motor off until it clears.
 - Every stop slows to 0 over `STOP_RAMP_MS` (a stop command, a jog pulse running out, a tag, an obstacle, the motor cutoff), so the robot doesn't jerk; once stopped, the motor is braked rather than left to coast. The robot rolls on a little while it slows, so `OBSTACLE_STOP_CM` needs to allow for it.
-- Exceptions: reaching the elevator or dock wall (`ELEVATOR_STOP_CM`, `DOCK_STOP_CM`) and the dock's charge contacts touching. It's already at `APPROACH_SPEED` there, and brakes at once.
+- Exceptions: reaching the elevator wall (`ELEVATOR_STOP_CM`) and the dock's charge contacts touching. It's already at `APPROACH_SPEED` there, and brakes at once.
 
 ### Bench settings
 

@@ -208,6 +208,7 @@ void nav_task(void* /*param*/) {
   uint32_t known_tag_ms = 0;
   uint32_t unknown_tag_ms = 0;
   bool contact_was_closed = false;
+  uint32_t contact_open_ms = 0;  // charging with the contact open since (0: closed)
   Adafruit_NeoPixel led(1, PIN_STATUS_LED, NEO_RGB + NEO_KHZ800);
   led.begin();
   led.setBrightness(STATUS_LED_BRIGHTNESS);
@@ -267,8 +268,11 @@ void nav_task(void* /*param*/) {
         core.on_charge_contact();
       }
     } else if (core.status() == RobotStatus::Charging) {
-      core.on_charge_lost(now);
+      // Open since: a bounce or a quick replug doesn't end the charge.
+      if (contact_was_closed || !contact_open_ms) contact_open_ms = now;
+      if (now - contact_open_ms >= CHARGE_LOST_MS) core.on_charge_lost(now);
     }
+    if (contact || core.status() != RobotStatus::Charging) contact_open_ms = 0;
     contact_was_closed = contact;
 
     core.tick(now);

@@ -137,6 +137,13 @@ void update_obstacle(ObstacleState& obs, uint32_t now) {
       }
       bool target = !isnan(obs.cm);
       float stop_cm = *obs.stop_cm;
+      // Ignored (the rear while docking): never flags, and drops a flag it had.
+      if (isnan(stop_cm)) {
+        obs.judged_stop_cm = stop_cm;
+        obs.clear_count = 0;
+        set_obstacle_flag(obs, false, "ignored while docking");
+        break;
+      }
       bool rejudge = stop_cm != obs.judged_stop_cm;
       obs.judged_stop_cm = stop_cm;
       if (target && obs.cm < stop_cm) {
@@ -168,7 +175,7 @@ void update_obstacle(ObstacleState& obs, uint32_t now) {
     }
     // Off: a dead sensor blocks nothing, so a flag it had set must not
     // stay set with no readings left to clear it.
-    set_obstacle_flag(obs, OBSTACLE_FAILSAFE, "sensor fault");
+    set_obstacle_flag(obs, OBSTACLE_FAILSAFE && !isnan(*obs.stop_cm), "sensor fault");
     if (now - obs.last_reinit_ms >= TOF_REINIT_MS) {
       obs.last_reinit_ms = now;
       if (obs.tof->begin()) obs.last_data_ms = now;  // give it a fresh timeout

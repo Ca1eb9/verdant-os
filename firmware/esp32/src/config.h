@@ -112,7 +112,7 @@ constexpr uint8_t OBSTACLE_CLEAR_COUNT = 3;     // consecutive clear readings ne
 // this long, about 3 telemetry periods, before reporting none. Meanwhile it's
 // judged like a reading: a near obstacle keeps its flag, a clear path clears.
 constexpr uint32_t TOF_HOLD_MS = 3000;
-constexpr uint32_t TOF_TIMING_BUDGET_US = 33000;
+constexpr uint32_t TOF_TIMING_BUDGET_US = 60000;
 // I2C clock for each sensor's bus. Every signal edge must rise within the
 // speed's limit, and longer wires slow the edges: the front sensor's 400 mm
 // STEMMA QT cable is too long for 400 kHz. The rear bus (short cables) also
@@ -125,7 +125,7 @@ constexpr uint32_t TOF_REINIT_MS = 5000;
 // stops measuring, but still answers, with empty results that read as a
 // clear path. A real measurement always advances its stream count, so a
 // count repeated this many times in a row is a fault: restart it. 2 rather
-// than 1 rides out one odd repeat; it's still under 0.1 s at 33 ms a result.
+// than 1 rides out one odd repeat; it's still about 0.1 s at 60 ms a result.
 constexpr uint8_t TOF_STUCK_REPEATS = 2;
 // If the ToF sensor stops responding, hold the obstacle flag (motors stay
 // stopped). Safer for the real robot; set false to bench-test without one:
@@ -166,9 +166,11 @@ constexpr float BATTERY_PCT_HYSTERESIS = 0.5f;
 
 constexpr float CHARGE_CONTACT_V = 1.2f;        // at the pin: 1.8-2.3 V docked, under 0.5 V off
 constexpr uint8_t CHARGE_SAMPLES = 4;           // ADC reads averaged per reading
-constexpr uint8_t CHARGE_CONTACT_COUNT = 3;     // readings in a row to change state (pins bounce)
-// At DOCK_STOP_CM with no contact this long: error, it can't charge.
-constexpr uint32_t CHARGE_CONTACT_TIMEOUT_MS = 2000;
+// Readings in a row to change state: 1 brakes at the first touch of the pins
+constexpr uint8_t CHARGE_CONTACT_COUNT = 1;
+// Charging, the contact has to stay open this long before the robot counts as
+// knocked off the charger: a bounce or a quick unplug and replug carries on.
+constexpr uint32_t CHARGE_LOST_MS = 2500;
 // Bench test: read the contact in every status and log each change with the
 // pin's voltage ("charge contact closed (2.21 V)"). A contact closing while
 // idle, stopped or initializing charges where the robot is: dock_connected,
@@ -219,12 +221,12 @@ constexpr uint32_t ELEVATOR_WAIT_MS = 5000;         // per level ridden: stay pu
 constexpr bool MANUAL_ELEVATOR = true;
 
 // Approach (ToF): slow down near anything ahead. After reading the elevator
-// or dock tag, creep in until this close to the end wall instead of stopping
-// at OBSTACLE_STOP_CM. TBD: tune on the real farm.
+// tag, creep in until this close to the end wall instead of stopping at
+// OBSTACLE_STOP_CM. Docking backs on until the charge contact instead (the
+// rear sensor is ignored). TBD: tune on the real farm.
 constexpr float SLOW_ZONE_CM = 40.0f;               // slow to APPROACH_SPEED inside this
 constexpr int16_t APPROACH_SPEED = 60;              // (0..255)
 constexpr float ELEVATOR_STOP_CM = 2.0f;            // stop this close to the elevator's end wall
-constexpr float DOCK_STOP_CM = 1.0f;                // stop this close to the dock
 constexpr uint32_t APPROACH_TIMEOUT_MS = 10000;     // not there after this long driving: error
 
 // The way the robot faces. It has a single drive motor, so it never turns:
@@ -319,8 +321,8 @@ constexpr uint32_t REVERSE_RAMP_MS = 150;       // TBD: slow to 0 over this befo
 // TBD: every stop slows to 0 over this rather than braking at once (a stop
 // command, a tag, an obstacle, the motor cutoff), so the robot doesn't jerk.
 // It rolls on a little: allow for it in OBSTACLE_STOP_CM. Reaching the
-// elevator or dock wall (ELEVATOR_STOP_CM, DOCK_STOP_CM) and the charge
-// contacts touching brake at once.
+// elevator wall (ELEVATOR_STOP_CM) and the charge contacts touching brake
+// at once.
 constexpr uint32_t STOP_RAMP_MS = 300;
 constexpr uint32_t MOTOR_LOOP_MS = 5;           // safety flags are checked this often
 constexpr uint32_t MOTOR_PWM_HZ = 20000;        // above hearing; the DRV8871 takes up to 200 kHz

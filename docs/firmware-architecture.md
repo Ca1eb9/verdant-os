@@ -332,23 +332,24 @@ driving toward reads inside `SLOW_ZONE_CM`, and stays slow until the next edge.
 That's for anything ahead, so it also stops more accurately at
 `OBSTACLE_STOP_CM` for a real obstruction.
 
-The elevator and the dock need it much closer: about 1–3 cm from the end wall.
-Only **after reading their tag**, the nav task lowers the stop distance for
-that side (`ELEVATOR_STOP_CM`, `DOCK_STOP_CM`) and creeps in at
-`APPROACH_SPEED` until the sensor reads it. Before the tag, anything inside
+The elevator needs it much closer: about 2 cm from the end wall. Only **after
+reading its tag**, the nav task lowers the stop distance for that side
+(`ELEVATOR_STOP_CM`) and creeps in at `APPROACH_SPEED` until the sensor reads
+it. The dock is closer still, under the sensor's range, so docking ignores the
+rear sensor and backs on at `APPROACH_SPEED` until the charge contact. Before the tag, anything inside
 `OBSTACLE_STOP_CM` is a real obstruction, so a person standing at the elevator
 isn't driven up to. That means each elevator and dock tag must be read while
 the end wall is still more than `OBSTACLE_STOP_CM` away; otherwise the robot
 stops short of the tag.
 
 - **Elevator:** it creeps onto the platform the way it drove on, then rides.
-- **Dock:** it backs on (it faces away from the dock) until `DOCK_STOP_CM`,
-  then waits for the charger contact, which stops the motors. The robot only
-  reads the contact while docking or charging.
-- If the end wall isn't reached within `APPROACH_TIMEOUT_MS` of driving, the
-  robot faults (see Faults). So does a creep on a distance sensor that has
-  stopped working for that long: its held obstacle flag would otherwise keep
-  the robot in `docking` (or at the elevator) for good.
+- **Dock:** it backs on (it faces away from the dock) until the charger
+  contact, which stops the motors. The robot only reads the contact while
+  docking or charging.
+- If the end wall or the contact isn't reached within `APPROACH_TIMEOUT_MS`
+  of driving, the robot faults (see Faults). So does a creep onto the
+  elevator on a distance sensor that has stopped working for that long: its
+  held obstacle flag would otherwise keep the robot there for good.
 
 The sensor task owns the obstacle flags; the nav task only sets each side's
 stop distance (`g_obstacle_front_stop_cm`, `g_obstacle_rear_stop_cm`). When it
@@ -404,9 +405,9 @@ purpose, so a stopped robot stays stopped and only the motor cutoff applies.
 - **Approach not finished:** the elevator or dock end wall isn't reached
   within a timeout, or the distance sensor it creeps in on isn't working
   (`rear distance sensor not working`). The robot faults the same way.
-- **Can't charge:** at `DOCK_STOP_CM` with no charger contact after a short
-  wait (`CHARGE_CONTACT_TIMEOUT_MS`): the charger is off or the pads don't
-  touch, which the robot can't fix. It faults the same way, and the
+- **Can't dock:** no charger contact within `APPROACH_TIMEOUT_MS` of backing
+  on: the charger is off or the pads don't touch, which the robot can't fix
+  (`couldn't get onto the dock`). It faults the same way, and the
   orchestrator raises a critical alert for the `error`.
 - **Turn needed:** turns are a placeholder: an edge whose next node is to
   the side (neither ahead nor behind) faults the same way.

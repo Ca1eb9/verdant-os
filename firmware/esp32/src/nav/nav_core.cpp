@@ -228,8 +228,8 @@ void NavCore::on_charge_lost(uint32_t now) {
     finish_charging("charge contact lost, charge_sense_always: not backing on", now);
     return;
   }
-  // Slowly, until DOCK_STOP_CM. No contact there either is a fault (nav/motion):
-  // something it can't fix, such as a dead charger.
+  // Slowly, until the contact closes again. None within APPROACH_TIMEOUT_MS is
+  // a fault (nav/motion): something it can't fix, such as a dead charger.
   out_.note("charge contact lost: backing onto the dock again");
   redock();
 }
