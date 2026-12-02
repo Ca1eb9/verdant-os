@@ -261,14 +261,15 @@ export function ControlPanel({
   // as the orchestrator does; it refuses these too.
   const passiveElevator = isPassiveElevator(topology);
   const routeFrom = node?.id ?? dockNode?.id;
+  // Out to the target, and back to the dock from it (to charge)
   const needsRideUp = (n: GraphNode) => {
     if (!passiveElevator || !routeFrom) return false;
-    const route = dijkstra(graph, routeFrom, n.id);
-    return Boolean(route && needsActiveElevator(graph, route));
+    const routes = [dijkstra(graph, routeFrom, n.id), dockNode ? dijkstra(graph, n.id, dockNode.id) : null];
+    return routes.some((route) => route && needsActiveElevator(graph, route));
   };
   const targetBlocked = target ? needsRideUp(target) : false;
   const blockedText = target
-    ? `Not possible in this farm's setup: reaching ${target.id} needs the elevator to take the robot up, and it only carries robots down.`
+    ? `Not possible in this farm's setup: ${target.id} needs the elevator to take the robot up, and it only carries robots down from its top level.`
     : "";
   const canGo = online && Boolean(target) && target?.id !== node?.id && Boolean(action) && !targetBlocked;
 

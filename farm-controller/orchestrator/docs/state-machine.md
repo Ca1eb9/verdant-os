@@ -80,7 +80,7 @@ stateDiagram-v2
 
     pending --> assigned : dispatched - robot idle, no task, node known,<br/>task pinned to it or unpinned, retry delay over,<br/>battery above low + margin (stop and dock exempt)
     pending --> completed : return_to_dock dispatched<br/>while the robot is at a dock node
-    pending --> failed : navigate dispatched<br/>with no path to the target
+    pending --> failed : navigate dispatched with no path to the target,<br/>or a route the passive elevator can't take
     pending --> cancelled : cancel with this task_id,<br/>or clear_queue for its robot (not a stop)
 
     state "Held by a robot" as Held {
@@ -208,7 +208,7 @@ From `farm/commands/local` (dashboard on the farm network) and
 
 | Command | Handling |
 |---|---|
-| `navigate` | Unknown target or duplicate id: ignored. With a passive elevator, a target whose route from the robot (or the dock, before its first tag) rides it up, or boards it below its top level: refused, before an immediate one touches the current task. Immediate: dispatched now, the current task goes back to the queue. Otherwise: queued, pinned to `robot_id` if given |
+| `navigate` | Unknown target or duplicate id: ignored. With a passive elevator, a target whose route rides it up or boards it below its top level, or from which the robot couldn't get back to the dock: refused, before an immediate one touches the current task. The route is judged from the robot's node; from the dock for a robot that hasn't read a tag, an unknown robot or a navigate with no `robot_id`, so an unpinned navigate to an upper level is always refused. Immediate: dispatched now, the current task goes back to the queue. Otherwise: queued, pinned to `robot_id` if given |
 | `stop` | Immediate: sent to the robot(s). Otherwise: a stop task per robot (the dashboard sends it as critical), run when the robot is next idle ("pause after the current task"). A robot with no `current_node` yet (initializing) never takes queued work, so it gets the stop straight away |
 | `return_to_dock` | Immediate: sent to the robot(s). Otherwise: a dock task per robot |
 | `resume` | Always sent straight to the robot(s); also ends `manual` |

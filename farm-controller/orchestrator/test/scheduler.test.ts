@@ -223,6 +223,37 @@ describe("needsActiveElevator", () => {
     assert.equal(needsActiveElevator(three, route(three, "cp-11", "cp-21")), true);    // middle to top
   });
 
+  it("judges each step on a farm with two shafts joined on level 0", () => {
+    const node = (id: string, x: number, y: number, z: number, type: "dock" | "checkpoint" | "elevator") =>
+      ({ id, tag_id: id, x, y, z, type });
+    const edge = (from: string, to: string, cost = 1) => ({ from, to, cost, bidirectional: true });
+    const two = buildGraph({
+      version: "test",
+      name: "two shafts",
+      nodes: [
+        node("dock-1", 0, 0, 0, "dock"), node("cp-a0", 1, 0, 0, "checkpoint"), node("cp-a2", 1, 0, 2, "checkpoint"),
+        node("cp-b0", 1, 1, 0, "checkpoint"), node("cp-b2", 1, 1, 2, "checkpoint"),
+        node("elev-a-L0", 4, 0, 0, "elevator"), node("elev-a-L1", 4, 0, 1, "elevator"),
+        node("elev-a-L2", 4, 0, 2, "elevator"), node("elev-b-L0", 4, 1, 0, "elevator"),
+        node("elev-b-L1", 4, 1, 1, "elevator"), node("elev-b-L2", 4, 1, 2, "elevator"),
+      ],
+      edges: [
+        edge("dock-1", "cp-a0"), edge("cp-a0", "elev-a-L0"), edge("elev-a-L2", "cp-a2"),
+        edge("elev-b-L0", "cp-b0"), edge("elev-b-L2", "cp-b2"),
+        edge("elev-a-L0", "elev-a-L1", 3), edge("elev-a-L1", "elev-a-L2", 3),
+        edge("elev-b-L0", "elev-b-L1", 3), edge("elev-b-L1", "elev-b-L2", 3),
+        edge("elev-a-L0", "elev-b-L0", 2),
+      ],
+    });
+    // Crossing between shafts on one level isn't a ride
+    assert.equal(needsActiveElevator(two, route(two, "dock-1", "cp-b0")), false);
+    assert.equal(needsActiveElevator(two, route(two, "cp-b0", "dock-1")), false);
+    // Down shaft A from its top, then across
+    assert.equal(needsActiveElevator(two, route(two, "cp-a2", "cp-b0")), false);
+    // Down A, across, then up B
+    assert.equal(needsActiveElevator(two, route(two, "cp-a2", "cp-b2")), true);
+  });
+
   it("counts anything but missing or false passive_elevator as passive", () => {
     assert.equal(isPassiveElevator({ ...topology, passive_elevator: undefined }), false);
     assert.equal(isPassiveElevator({ ...topology, passive_elevator: false }), false);

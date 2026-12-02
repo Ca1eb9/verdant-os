@@ -230,10 +230,13 @@ npm run orch
   (missing or `false`: it goes both ways; anything else counts as passive).
   The elevator rests on its top level and only carries a robot down,
   returning up once it gets off. A route may then only ride it by boarding at
-  the top: the orchestrator refuses a navigate whose route from the robot (or
-  the dock, before its first tag) rides it up or boards on a lower level,
-  fails a queued one with a warning if the robot has moved so its route
-  would, and skips a `robot_plants` entry that needs it. Riding down, e.g. to
+  the top and going down; crossing between shafts on one level isn't a ride.
+  The orchestrator refuses a navigate whose route rides it up or boards on a
+  lower level, or whose target the robot couldn't get back to the dock from
+  (a middle level). It judges from the robot's node, or from the dock before
+  its first tag or for a navigate with no `robot_id`. It fails a queued task
+  with a warning if the robot has moved so its route would ride wrongly, and
+  skips a `robot_plants` entry that needs it either way. Riding down, e.g. to
   the dock, is fine. The dashboard reads the same key from the topology and
   won't send those targets. The robot isn't involved: it only drives routes
   it's given. A change needs an orchestrator restart.

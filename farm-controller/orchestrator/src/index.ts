@@ -85,9 +85,17 @@ if (topology.passive_elevator !== undefined && typeof topology.passive_elevator 
 
 /** Why a task can't be driven along this route in this farm's setup, or null */
 function routeProblem(path: readonly string[], target: string | undefined): string | null {
-  return passiveElevator && needsActiveElevator(graph, path)
-    ? `reaching ${target} needs the elevator to take the robot up, and it only carries robots down`
-    : null;
+  if (!passiveElevator) return null;
+  if (needsActiveElevator(graph, path)) {
+    return `reaching ${target} needs the elevator to take the robot up, and it only carries robots down`;
+  }
+  // It must still get home from there, to charge: e.g. not a middle level,
+  // where the elevator never stops to take it down
+  const home = target && dockId ? dijkstra(graph, target, dockId) : null;
+  if (home && needsActiveElevator(graph, home)) {
+    return `the robot couldn't get back to the dock from ${target}: the elevator only carries robots down from its top level`;
+  }
+  return null;
 }
 const nodeIds: ReadonlySet<string> = new Set(graph.nodes.keys());
 const completedTasks: FarmTask[] = []

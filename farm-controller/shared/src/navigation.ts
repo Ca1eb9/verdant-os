@@ -85,22 +85,31 @@ export function isPassiveElevator(topology: FarmTopology): boolean {
 }
 
 /**
- * The route rides the elevator in a way a passive one can't: boarding it
- * anywhere but the top level of its shaft, where it waits. So riding up, or
- * down from a middle level. A ride is two or more elevator nodes in a row;
- * starting or ending on one elevator tag isn't one.
+ * The route rides the elevator in a way a passive one can't, which rests on
+ * the top level of its shaft and only carries a robot down. Each step between
+ * two elevator nodes is judged on its own: up is refused; level is a transfer
+ * between shafts, not a ride; down must start at the top of its shaft, or
+ * carry on a descent in the same shaft. So riding up, and boarding on a lower
+ * level, are refused. Starting or ending on one elevator tag isn't a ride.
  */
 export function needsActiveElevator(graph: NavGraph, path: readonly string[]): boolean {
-  const isElevator = (id: string | undefined) => id !== undefined && graph.nodes.get(id)?.type === "elevator";
-  return path.some((id, i) => {
-    // A ride boards at path[i - 1]: the first of a run of elevator nodes
-    if (i === 0 || !isElevator(id) || !isElevator(path[i - 1]) || isElevator(path[i - 2])) return false;
-    const board = graph.nodes.get(path[i - 1])!;
-    const top = Math.max(...[...graph.nodes.values()]
-      .filter((n) => n.type === "elevator" && n.x === board.x && n.y === board.y)
-      .map((n) => n.z));
-    return board.z !== top;
-  });
+  const elevatorAt = (i: number) => {
+    const node = graph.nodes.get(path[i] ?? "");
+    return node?.type === "elevator" ? node : undefined;
+  };
+  const sameShaft = (a: GraphNode, b: GraphNode) => a.x === b.x && a.y === b.y;
+  const top = (n: GraphNode) =>
+    Math.max(...[...graph.nodes.values()].filter((m) => m.type === "elevator" && sameShaft(m, n)).map((m) => m.z));
+  for (let i = 1; i < path.length; i++) {
+    const from = elevatorAt(i - 1);
+    const to = elevatorAt(i);
+    if (!from || !to || to.z === from.z) continue;
+    if (to.z > from.z) return true;
+    const before = elevatorAt(i - 2);
+    const descending = before !== undefined && before.z > from.z && sameShaft(before, from);
+    if (!descending && from.z !== top(from)) return true;
+  }
+  return false;
 }
 
 /** Find the node that corresponds to a given RFID tag */

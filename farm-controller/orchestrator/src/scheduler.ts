@@ -92,7 +92,9 @@ function planFor(
   if (dock && (!toWater || !toGrow)) {
     return "water_node or grow_node can't be reached from the dock";
   }
-  if (passiveElevator && [toWater, toGrow].some((route) => route && needsActiveElevator(graph, route))) {
+  // Both ways: out to the plant's nodes, and back to the dock to charge
+  const routes = dock ? [toWater, toGrow, dijkstra(graph, water.id, dock.id), dijkstra(graph, grow.id, dock.id)] : [];
+  if (passiveElevator && routes.some((route) => route && needsActiveElevator(graph, route))) {
     return "water_node or grow_node needs the elevator to go up, and it's passive (topology.json)";
   }
   return { ...(p as RobotPlant), schedule: s };
