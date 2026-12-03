@@ -36,14 +36,16 @@ export function FarmView() {
   }, []);
 
   // A click anywhere but a map pick, the map's controls or the control panel
-  // drops the picked target
+  // drops the picked target. Captured, so it runs before React re-renders: a
+  // button that swaps itself out (Take manual control, Keep task) is still in
+  // the page to be checked.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest(".fw-hit, [data-robot], [data-keep-target]")) return;
       setTargetNodeId(null);
     };
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
   }, []);
 
   const targetable = useMemo(
@@ -82,44 +84,43 @@ export function FarmView() {
         </p>
       </header>
 
-      <div className={styles.grid}>
-        <div className={`glassPanel ${styles.mapCard}`}>
-          <FarmMap
-            scene={scene}
-            graph={graph}
-            robots={robots}
-            now={now}
-            selectedRobotId={selectedRobotId}
-            aisleY={aisleY}
-            onAisleChange={setManualAisle}
-            targetNodeId={targetNodeId}
-            targetable={targetable}
-            onNodeClick={(id) => setTargetNodeId((current) => (current === id ? null : id))}
-            onRobotClick={selectRobot}
-            route={route}
-            emptyMessage={emptyMessage}
-          />
-        </div>
-
-        <ControlPanel
-          source={source}
-          topology={topology}
-          graph={graph}
-          scene={scene}
-          robots={robots}
-          now={now}
-          selectedRobotId={selectedRobotId}
-          onSelectRobot={selectRobot}
-          targetNodeId={targetNodeId}
-          onTargetChange={(id) => {
-            setTargetNodeId(id);
-            const node = id ? graph.nodes.get(id) : undefined;
-            if (node) setManualAisle(node.y);
-          }}
-          onRouteStart={routes.startRoute}
-          onRouteClear={routes.clearRoute}
-        />
-      </div>
+      <ControlPanel
+        source={source}
+        topology={topology}
+        graph={graph}
+        scene={scene}
+        robots={robots}
+        now={now}
+        selectedRobotId={selectedRobotId}
+        onSelectRobot={selectRobot}
+        targetNodeId={targetNodeId}
+        onTargetChange={(id) => {
+          setTargetNodeId(id);
+          const node = id ? graph.nodes.get(id) : undefined;
+          if (node) setManualAisle(node.y);
+        }}
+        onRouteStart={routes.startRoute}
+        onRouteClear={routes.clearRoute}
+        map={
+          <div className={`glassPanel ${styles.mapCard}`}>
+            <FarmMap
+              scene={scene}
+              graph={graph}
+              robots={robots}
+              now={now}
+              selectedRobotId={selectedRobotId}
+              aisleY={aisleY}
+              onAisleChange={setManualAisle}
+              targetNodeId={targetNodeId}
+              targetable={targetable}
+              onNodeClick={(id) => setTargetNodeId((current) => (current === id ? null : id))}
+              onRobotClick={selectRobot}
+              route={route}
+              emptyMessage={emptyMessage}
+            />
+          </div>
+        }
+      />
     </section>
   );
 }
