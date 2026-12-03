@@ -76,10 +76,6 @@ const char* Motion::check(uint32_t now, const SensorData& s, bool motors_killed)
         start_driving(Phase::Driving, exit_backward_, CRUISE_SPEED, now);
       }
       return nullptr;
-    case Phase::AtDock:
-      if (now - ride_started_ms_ < CHARGE_CONTACT_TIMEOUT_MS) return nullptr;
-      phase_ = Phase::Idle;
-      return "can't charge: no charge contact on the dock";
     case Phase::Manual: {
       // Timed: the motor task stops it when the pulse ends. Until then, slow
       // down (never up) for the rest of it on reaching the slow zone.
@@ -109,7 +105,7 @@ const char* Motion::check(uint32_t now, const SensorData& s, bool motors_killed)
   // Creeping in on a dead sensor never reaches the wall, and its held flag
   // (OBSTACLE_FAILSAFE) would stop the clock for good: that time counts, so
   // the robot faults instead of sitting there.
-  bool blind = approaching() && !(backward_ ? s.tof_rear_ok : s.tof_front_ok);
+  bool blind = phase_ == Phase::Entering && !(backward_ ? s.tof_rear_ok : s.tof_front_ok);
   int32_t elapsed = (int32_t)(now - last_check_ms_);
   if (elapsed > 0) {
     if (!held || blind) driven_ms_ += (uint32_t)elapsed;
@@ -118,10 +114,10 @@ const char* Motion::check(uint32_t now, const SensorData& s, bool motors_killed)
 
   if (approaching()) {
     bool entering = phase_ == Phase::Entering;
-    if (!isnan(ahead_cm) && ahead_cm <= (entering ? ELEVATOR_STOP_CM : DOCK_STOP_CM)) {
+    if (entering && !isnan(ahead_cm) && ahead_cm <= ELEVATOR_STOP_CM) {
       // Already at APPROACH_SPEED, and easing off would roll into the wall.
       send(DriveMode::Stop, 0, 0, true);
-      phase_ = entering ? Phase::Riding : Phase::AtDock;
+      phase_ = Phase::Riding;
       ride_started_ms_ = now;
       return nullptr;
     }
@@ -161,7 +157,7 @@ int16_t Motion::manual_speed() const {
 
 float Motion::stop_cm(bool rear) const {
   if (!approaching() || rear != backward_) return OBSTACLE_STOP_CM;
-  return phase_ == Phase::Entering ? ELEVATOR_STOP_CM : DOCK_STOP_CM;
+  return phase_ == Phase::Entering ? ELEVATOR_STOP_CM : NAN;
 }
 
 void Motion::send(DriveMode mode, int16_t speed, uint32_t duration_ms, bool brake) {

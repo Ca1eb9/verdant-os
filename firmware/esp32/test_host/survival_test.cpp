@@ -161,7 +161,7 @@ static void test_forced_return() {
   Rig f;
   f.en_route();
   f.check(BATTERY_RETURN_PCT - 1);
-  f.core.fault("can't charge: no charge contact on the dock");
+  f.core.fault("couldn't get onto the dock");
   CHECK(f.status() == RobotStatus::Error);
   for (int i = 0; i < 100; i++) f.check(BATTERY_RETURN_PCT - 1);
   CHECK(f.status() == RobotStatus::Error && f.count(RobotEventType::BatteryCritical) == 1);
@@ -175,7 +175,7 @@ static void test_forced_return() {
   f.core.on_charge_contact();
   f.check(BATTERY_RETURN_PCT - 1);
   f.core.on_charge_lost(f.now);  // knocked off, too low: back on
-  f.core.fault("can't charge: no charge contact on the dock");
+  f.core.fault("couldn't get onto the dock");
   f.check(BATTERY_RETURN_PCT - 1);
   CHECK(f.status() == RobotStatus::ReturningToDock || f.status() == RobotStatus::Docking);
   CHECK(f.count(RobotEventType::BatteryCritical) == 3);

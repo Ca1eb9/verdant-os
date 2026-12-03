@@ -227,20 +227,8 @@ static void test_dead_sensor() {
   Motion m(s);
   uint32_t now = 1000;
 
-  // Backing onto the dock with the rear sensor dead: its held flag doesn't
-  // stop the clock, so it faults rather than sit in docking.
-  m.start_docking(now);
-  CHECK(m.check(now += APPROACH_TIMEOUT_MS - 1, rear_dead(), false) == nullptr);
-  CHECK(same(m.check(now += 1, rear_dead(), false), "rear distance sensor not working"));
-
-  // A sensor that comes back (restarted) carries on: only held time with a
-  // working sensor is free.
-  m.start_docking(now);
-  CHECK(m.check(now += APPROACH_TIMEOUT_MS / 2, rear_dead(), false) == nullptr);
-  CHECK(m.check(now += APPROACH_TIMEOUT_MS, rear(0.5f, true), false) == nullptr);
-  CHECK(s.last_is_stop(true));
-
-  // Onto the elevator with the front sensor dead.
+  // Onto the elevator with the front sensor dead: its held flag doesn't
+  // stop the clock, so it faults rather than sit there.
   SensorData front_dead = open_road();
   front_dead.tof_front_ok = false;
   front_dead.obstacle_front_stop = true;
@@ -259,25 +247,19 @@ static void test_docking() {
   Motion m(s);
   uint32_t now = 1000;
 
-  // Backs on (it faces away from the dock) until DOCK_STOP_CM behind.
+  // Backs on (it faces away from the dock), ignoring the rear sensor: it
+  // can't measure as close as the charging pins. Only the contact stops it.
   m.start_docking(now);
   CHECK(s.last_is_drive(-APPROACH_SPEED));
-  CHECK(m.stop_cm(true) == DOCK_STOP_CM && m.stop_cm(false) == OBSTACLE_STOP_CM);
+  CHECK(isnan(m.stop_cm(true)) && m.stop_cm(false) == OBSTACLE_STOP_CM);
   CHECK(m.check(now += 100, rear(5), false) == nullptr);
-  CHECK(m.check(now += 100, front(DOCK_STOP_CM), false) == nullptr);  // wrong side
+  CHECK(m.check(now += 100, rear(0), false) == nullptr);
+  CHECK(m.check(now += 100, rear_dead(), false) == nullptr);
   CHECK(s.last_is_drive(-APPROACH_SPEED));
-  CHECK(m.check(now += 100, rear(DOCK_STOP_CM), false) == nullptr);
-  CHECK(s.last_is_stop(true) && m.stop_cm(true) == OBSTACLE_STOP_CM);
-  // Then it waits for the charger contact, which brakes...
-  CHECK(m.check(now += CHARGE_CONTACT_TIMEOUT_MS - 1, rear(1, true), false) == nullptr);
+  // The charger contact brakes it, and then nothing times out.
   m.brake();
-  CHECK(m.check(now += APPROACH_TIMEOUT_MS * 2, rear(1, true), false) == nullptr);
-  // ...or, with no contact at the dock, it can't charge: reported once.
-  m.start_docking(now);
-  CHECK(m.check(now += 100, rear(DOCK_STOP_CM), false) == nullptr);
-  CHECK(m.check(now += CHARGE_CONTACT_TIMEOUT_MS - 1, rear(1, true), false) == nullptr);
-  CHECK(same(m.check(now += 1, rear(1, true), false), "can't charge: no charge contact on the dock"));
-  CHECK(m.check(now += 100, rear(1, true), false) == nullptr);
+  CHECK(s.last_is_stop(true) && m.stop_cm(true) == OBSTACLE_STOP_CM);
+  CHECK(m.check(now += APPROACH_TIMEOUT_MS * 2, rear(0), false) == nullptr);
 
   m.start_docking(now);
   CHECK(m.check(now += APPROACH_TIMEOUT_MS - 1, open_road(), false) == nullptr);
@@ -470,7 +452,7 @@ static void test_with_nav_core() {
   r.tag("cp-11");
   CHECK(r.core.status() == RobotStatus::Working);
 
-  // To the dock: backward, then backs on until DOCK_STOP_CM; contact stops it.
+  // To the dock: backward, then backs on until the contact stops it.
   Robot d;
   d.core.on_battery(50.0f);  // below CHARGE_COMPLETE_PCT: it stays on the charger
   d.core.begin();
@@ -489,16 +471,14 @@ static void test_with_nav_core() {
   d.loop(APPROACH_TIMEOUT_MS * 2);
   CHECK(d.core.status() == RobotStatus::Charging);
 
-  // Knocked off the charger low: backs on again, and reports it can't charge
-  // when there's still no contact at the dock.
+  // Knocked off the charger low: backs on again, and faults when there's
+  // still no contact after APPROACH_TIMEOUT_MS (a dead charger).
   d.core.on_battery(CHARGE_RESUME_PCT - 1);
   d.core.on_charge_lost(d.now);
   CHECK(d.core.status() == RobotStatus::Docking && d.sink.last_is_drive(-APPROACH_SPEED));
-  d.loop(20, rear(DOCK_STOP_CM));
-  CHECK(d.sink.last_is_stop(true));
-  d.loop(CHARGE_CONTACT_TIMEOUT_MS - 20, rear(DOCK_STOP_CM));
-  CHECK(d.core.status() == RobotStatus::Docking);
-  d.loop(20, rear(DOCK_STOP_CM));
+  d.loop(APPROACH_TIMEOUT_MS - 20, rear(0));
+  CHECK(d.core.status() == RobotStatus::Docking && d.sink.last_is_drive(-APPROACH_SPEED));
+  d.loop(40, rear(0));
   CHECK(d.core.status() == RobotStatus::Error && d.events.back() == RobotEventType::Error);
 }
 

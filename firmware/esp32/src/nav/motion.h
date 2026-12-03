@@ -12,12 +12,13 @@
 // the next tag (EdgeDrive in nav_core.h). An edge that needs a turn faults.
 //
 // ToF approach: driving an edge, it slows to APPROACH_SPEED once anything
-// ahead is inside SLOW_ZONE_CM (until the next edge). After the elevator or
-// dock tag it creeps in until the end wall is ELEVATOR_STOP_CM / DOCK_STOP_CM
-// away and brakes there at once (every other stop eases off), lowering that
-// side's stop distance (stop_cm()) so the obstacle flag doesn't stop it at
-// OBSTACLE_STOP_CM first. Only after the tag: before it, anything inside
-// OBSTACLE_STOP_CM is a real obstruction. Driving by hand (jog, the
+// ahead is inside SLOW_ZONE_CM (until the next edge). After the elevator tag
+// it creeps in until the end wall is ELEVATOR_STOP_CM away and brakes there
+// at once (every other stop eases off), lowering that side's stop distance
+// (stop_cm()) so the obstacle flag doesn't stop it at OBSTACLE_STOP_CM first.
+// Docking ignores the rear sensor, which can't measure as close as the
+// charging pins: it backs on until the charge contact brakes it. Only after
+// the tag: before it, anything inside OBSTACLE_STOP_CM is a real obstruction. Driving by hand (jog, the
 // controller's drive) it slows to APPROACH_SPEED inside SLOW_ZONE_CM too.
 //
 // Pure C++ (no Arduino or FreeRTOS calls), so test_host can drive it.
@@ -59,9 +60,9 @@ class Motion {
   // The operator's elevator_arrived command: drives off the elevator. False
   // (nothing done) unless it's waiting on the elevator with manual_elevator.
   bool elevator_arrived(uint32_t now);
-  // Backs onto the dock (the robot faces away from it) and stops there; the
-  // charger contact is reported separately, and brakes. Stopped at the dock
-  // for CHARGE_CONTACT_TIMEOUT_MS without that brake: it can't charge.
+  // Backs onto the dock (the robot faces away from it) until the charge
+  // contact, reported separately, brakes it. No contact within
+  // APPROACH_TIMEOUT_MS of driving: it couldn't get onto the dock.
   void start_docking(uint32_t now);
 
   // Every nav loop, with the latest sensor reading. `motors_killed` is the
@@ -70,11 +71,12 @@ class Motion {
   // continue, once, or nullptr.
   const char* check(uint32_t now, const SensorData& s, bool motors_killed);
 
-  // The distance under which the sensor task should flag that side.
+  // The distance under which the sensor task should flag that side. NAN: the
+  // side is ignored (the rear while docking), so it never flags.
   float stop_cm(bool rear) const;
 
  private:
-  enum class Phase : uint8_t { Idle, Driving, Creeping, Entering, Riding, Docking, AtDock, Manual, Failed };
+  enum class Phase : uint8_t { Idle, Driving, Creeping, Entering, Riding, Docking, Manual, Failed };
 
   void send(DriveMode mode, int16_t speed, uint32_t duration_ms, bool brake = false);
   void start_driving(Phase phase, bool backward, int16_t speed, uint32_t now);
@@ -89,8 +91,7 @@ class Motion {
   const char* fault_ = nullptr;  // Failed: what check() reports
   bool backward_ = false;        // the way it's driving
   bool slowed_ = false;          // Driving: in the slow zone since the edge began
-  // Riding: on the elevator since, for how long, and the way off. AtDock: at
-  // the dock since (ride_started_ms_).
+  // Riding: on the elevator since, for how long, and the way off.
   uint32_t ride_started_ms_ = 0;
   uint32_t ride_ms_ = 0;
   bool exit_backward_ = false;
