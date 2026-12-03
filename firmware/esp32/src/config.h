@@ -162,7 +162,7 @@ constexpr float BATTERY_PCT_HYSTERESIS = 0.5f;
 // ---- Charge contact (PIN_CHARGE_SENSE, docs/wiring/robot.md) ----------------------
 // Only read while docking or charging (g_charge_sense_on), or always with
 // CHARGE_SENSE_ALWAYS, every sensor loop:
-// the robot reaches the pads at APPROACH_SPEED and brakes on the contact.
+// the robot reaches the pads at DOCK_SPEED and brakes on the contact.
 
 constexpr float CHARGE_CONTACT_V = 1.2f;        // at the pin: 1.8-2.3 V docked, under 0.5 V off
 constexpr uint8_t CHARGE_SAMPLES = 4;           // ADC reads averaged per reading
@@ -226,6 +226,11 @@ constexpr bool MANUAL_ELEVATOR = true;
 // rear sensor is ignored). TBD: tune on the real farm.
 constexpr float SLOW_ZONE_CM = 40.0f;               // slow to APPROACH_SPEED inside this
 constexpr int16_t APPROACH_SPEED = 60;              // (0..255)
+// Backing onto the dock, from its tag until the charge contact (docking only;
+// the elevator approach and the slow zone use APPROACH_SPEED). It brakes at
+// once on the contact, so faster means a harder stop on the pads.
+constexpr int16_t DOCK_SPEED = 60;                  // (0..255)
+static_assert(DOCK_SPEED > 0 && DOCK_SPEED <= 255, "DOCK_SPEED must be 1..255");
 constexpr float ELEVATOR_STOP_CM = 2.0f;            // stop this close to the elevator's end wall
 constexpr uint32_t APPROACH_TIMEOUT_MS = 10000;     // not there after this long driving: error
 

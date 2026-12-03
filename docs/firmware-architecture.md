@@ -336,7 +336,7 @@ The elevator needs it much closer: about 2 cm from the end wall. Only **after
 reading its tag**, the nav task lowers the stop distance for that side
 (`ELEVATOR_STOP_CM`) and creeps in at `APPROACH_SPEED` until the sensor reads
 it. The dock is closer still, under the sensor's range, so docking ignores the
-rear sensor and backs on at `APPROACH_SPEED` until the charge contact. Before the tag, anything inside
+rear sensor and backs on at `DOCK_SPEED` until the charge contact. Before the tag, anything inside
 `OBSTACLE_STOP_CM` is a real obstruction, so a person standing at the elevator
 isn't driven up to. That means each elevator and dock tag must be read while
 the end wall is still more than `OBSTACLE_STOP_CM` away; otherwise the robot

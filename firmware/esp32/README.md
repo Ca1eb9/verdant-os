@@ -125,7 +125,7 @@ otherwise, until the next tag.
 
 - While driving an edge it slows to `APPROACH_SPEED` once anything ahead is inside `SLOW_ZONE_CM`. Driving by hand (a jog or the controller) does the same for the rest of its pulse, and a pulse started in the slow zone starts slow.
 - After the elevator tag it creeps onto the platform until the end wall is `ELEVATOR_STOP_CM` away, lowering that side's stop distance (`Motion::stop_cm()`, written to `g_obstacle_*_stop_cm` for the sensor task) so the obstacle flag doesn't stop it at `OBSTACLE_STOP_CM`.
-- `start_docking` backs onto the dock until the charge contact brakes it. The rear sensor is ignored while docking (`stop_cm()` is NAN: no flag, not even a dead sensor's), as it can't measure as close as the charging pins.
+- `start_docking` backs onto the dock at `DOCK_SPEED` until the charge contact brakes it. The rear sensor is ignored while docking (`stop_cm()` is NAN: no flag, not even a dead sensor's), as it can't measure as close as the charging pins.
 - Each elevator and dock tag must be read while the wall is still beyond `OBSTACLE_STOP_CM`.
 
 ### Faults
@@ -216,7 +216,7 @@ The motor task (`tasks/motor_task`) applies `motor/motor_core` every `MOTOR_LOOP
 - Reversing slows to 0 over `REVERSE_RAMP_MS` first.
 - The kill flag, or the obstacle flag on the side it's driving toward, holds the motor off until it clears.
 - Every stop slows to 0 over `STOP_RAMP_MS` (a stop command, a jog pulse running out, a tag, an obstacle, the motor cutoff), so the robot doesn't jerk; once stopped, the motor is braked rather than left to coast. The robot rolls on a little while it slows, so `OBSTACLE_STOP_CM` needs to allow for it.
-- Exceptions: reaching the elevator wall (`ELEVATOR_STOP_CM`) and the dock's charge contacts touching. It's already at `APPROACH_SPEED` there, and brakes at once.
+- Exceptions: reaching the elevator wall (`ELEVATOR_STOP_CM`) and the dock's charge contacts touching. It's already at `APPROACH_SPEED` (`DOCK_SPEED` onto the dock) there, and brakes at once.
 
 ### Bench settings
 
