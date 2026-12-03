@@ -222,6 +222,7 @@ void nav_task(void* /*param*/) {
 
   LOG("nav", "graph '%s': %u nodes, dock %s", GRAPH_VERSION, GRAPH_NODE_COUNT,
       GRAPH_NODES[GRAPH_DOCK].id);
+  core.set_boot_creep(BOOT_CREEP);
   core.set_charge_sense_always(CHARGE_SENSE_ALWAYS);
   out.motion.set_manual_elevator(MANUAL_ELEVATOR);
   core.begin();

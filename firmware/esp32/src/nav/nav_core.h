@@ -99,6 +99,9 @@ class NavCore {
   // Timers: action duration, manual timeout, charge complete. Every nav loop.
   void tick(uint32_t now);
 
+  // BOOT_CREEP (config.h): creep forward to find the first tag, or wait in
+  // place. Set once by the nav task, before begin().
+  void set_boot_creep(bool on) { boot_creep_ = on; }
   // CHARGE_SENSE_ALWAYS (config.h), for bench tests: set once by the nav task.
   void set_charge_sense_always(bool on) { charge_sense_always_ = on; }
   // Dock sequence: the charger contacts closed while `docking`. With
@@ -197,6 +200,7 @@ class NavCore {
 
   float battery_pct_ = NAN;
   uint32_t charges_completed_ = 0;
+  bool boot_creep_ = false;
   bool charge_sense_always_ = false;
   // Charging on a bench (charge_sense_always), from bench_from_ (idle,
   // stopped or initializing), where it goes back to when the charge ends.

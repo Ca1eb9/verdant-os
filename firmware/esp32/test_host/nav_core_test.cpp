@@ -211,6 +211,7 @@ static Command jog(JogDirection d, CommandSource source = CommandSource::Local) 
 static void test_boot() {
   SCENARIO("boot");
   Rig r;
+  r.core.set_boot_creep(true);
   r.core.begin();
   CHECK(r.status() == RobotStatus::Initializing);
   CHECK(r.last_motion() == "creep");
@@ -228,12 +229,26 @@ static void test_boot() {
   r.core.snapshot(t);
   // It never turns, and is set down facing away from the dock.
   CHECK(t.heading_known && t.heading == Heading::East);
+
+  // BOOT_CREEP off: it waits in place for a tag, and resume doesn't search.
+  Rig w;
+  w.core.begin();
+  CHECK(w.status() == RobotStatus::Initializing && w.motion.empty());
+  w.command(make(CommandType::Resume));
+  CHECK(w.status() == RobotStatus::Initializing && w.motion.empty());
+  // Stopped and resumed: still waiting, halted.
+  w.command(make(CommandType::Stop));
+  w.command(make(CommandType::Resume));
+  CHECK(w.status() == RobotStatus::Initializing && w.last_motion() == "halt");
+  w.tag("cp-01");
+  CHECK(w.status() == RobotStatus::Idle && w.node() == "cp-01");
 }
 
 static void test_before_first_tag() {
   SCENARIO("stop and the controller before the first tag");
   // Stop halts the search; resume picks it back up.
   Rig r;
+  r.core.set_boot_creep(true);
   r.core.begin();
   r.command(make(CommandType::Stop));
   CHECK(r.status() == RobotStatus::Stopped && r.latched() && r.last_motion() == "halt");
@@ -250,6 +265,7 @@ static void test_before_first_tag() {
 
   // The controller takes over while creeping, or after the search gave up.
   Rig c;
+  c.core.set_boot_creep(true);
   c.core.begin();
   c.command(jog(JogDirection::Forward, CommandSource::Controller));
   CHECK(c.status() == RobotStatus::Manual && c.last_motion() == "jog f" && c.node() == "");
@@ -279,6 +295,7 @@ static void test_before_first_tag() {
   CHECK(c.status() == RobotStatus::Idle && c.node() == "dock-1");
   // B (stop) during manual before a tag: stopped; resume searches again.
   Rig b;
+  b.core.set_boot_creep(true);
   b.core.begin();
   b.command(jog(JogDirection::Forward, CommandSource::Controller));
   b.command(make(CommandType::Stop));
@@ -294,6 +311,7 @@ static void test_before_first_tag() {
 
   // The dashboard's jogs work before the first tag too, like the controller's.
   Rig d;
+  d.core.set_boot_creep(true);
   d.core.begin();
   d.command(jog(JogDirection::Backward));
   CHECK(d.status() == RobotStatus::Manual && d.last_motion() == "jog b" && d.events.empty());
@@ -913,6 +931,7 @@ static void test_bench_charge() {
   // Initializing: the search stops, and it waits halted afterwards.
   Rig i;
   i.core.set_charge_sense_always(true);
+  i.core.set_boot_creep(true);
   i.core.begin();
   CHECK(i.last_motion() == "creep");
   i.battery(50);
