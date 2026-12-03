@@ -28,9 +28,11 @@ import { usePreferences } from "@/components/preferences/PreferencesProvider";
 import styles from "@/components/farm/ControlPanel.module.css";
 
 const KEY_STORAGE = "verdantos:operator-key";
-type MessageAt = "side" | "manual" | "send";
-/** The card a command's reply belongs in */
+/** The section a reply shows in: the one whose button sent the command, so it's in view */
+type MessageAt = "quick" | "task" | "manual" | "send" | "key";
 const MESSAGE_AT: Partial<Record<RobotCommand["command"], MessageAt>> = {
+  cancel: "task",
+  clear_queue: "task",
   navigate: "send",
   jog: "manual",
   connect_controller: "manual",
@@ -161,7 +163,7 @@ export function ControlPanel({
   const [jogging, setJogging] = useState<JogDirection | null>(null);
   const jogTimer = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
-  // Shown in the card the operator acted in: the side column, Manual control or Send to node
+  // Shown in the section the operator acted in
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string; at: MessageAt } | null>(null);
   // After Connect to RC: the robot and when its search window ends, until it confirms
   const [rcWait, setRcWait] = useState<{ robotId: string; until: number } | null>(null);
@@ -234,12 +236,12 @@ export function ControlPanel({
 
   const send = async (request: CommandRequest, after?: () => void) => {
     if (!robot) return;
+    const at = MESSAGE_AT[request.command.command] ?? "quick";
     if (needsKey) {
       setShowKey(true);
-      setMessage({ tone: "error", text: "Enter the operator key to send commands.", at: "side" });
+      setMessage({ tone: "error", text: "Enter the operator key (Robot control) to send commands.", at });
       return;
     }
-    const at = MESSAGE_AT[request.command.command] ?? "side";
     setBusy(true);
     setMessage(null);
     try {
@@ -509,7 +511,7 @@ export function ControlPanel({
     setOperatorKey(value);
     setKeyDraft("");
     setShowKey(false);
-    setMessage(value ? { tone: "ok", text: "Operator key saved on this device.", at: "side" } : null);
+    setMessage(value ? { tone: "ok", text: "Operator key saved on this device.", at: "key" } : null);
   };
 
   // A command's reply, in the card it came from
@@ -635,6 +637,8 @@ export function ControlPanel({
           </button>
         </span>
       ) : null}
+      {/* right under the buttons, so it shows where the operator is looking */}
+      {note("quick")}
       <label className={styles.check}>
         <input
           id="quick-immediate"
@@ -695,6 +699,7 @@ export function ControlPanel({
           ) : null}
         </>
       ) : null}
+      {note("task")}
     </section>
   );
 
@@ -726,6 +731,7 @@ export function ControlPanel({
           {operatorKey ? "Change operator key" : "Set operator key"}
         </button>
       )}
+      {note("key")}
     </section>
   ) : null;
 
@@ -921,11 +927,19 @@ export function ControlPanel({
   );
 
   const recentSection = (
-    <section className={`${styles.section} ${styles.recent}`}>
+    <section className={styles.section}>
       <div className={styles.sectionHead}>
-        <span className="eyebrow">Recent commands</span>
+        <span className="eyebrow" id="recent-commands-heading">
+          Recent commands
+        </span>
       </div>
-      <div ref={logRef} className={styles.logWindow} role="region" aria-label="Recent commands" tabIndex={0}>
+      <div
+        ref={logRef}
+        className={styles.logWindow}
+        role="region"
+        aria-labelledby="recent-commands-heading"
+        tabIndex={0}
+      >
         {recent.length ? (
           <ol className={styles.log}>
             {recent.map((cmd) => (
@@ -948,30 +962,29 @@ export function ControlPanel({
     </section>
   );
 
-  const sideNotes = (
-    <>
-      {note("side")}
-      {keySection}
-    </>
-  );
-
+  // The map first, so the reading and Tab order match the narrow layout; grid
+  // areas put the rail left of it on wide pages
   return (
     <div className={styles.frame}>
       <div className={styles.layout}>
+        <div className={styles.mapArea}>{map}</div>
         <aside className={`glassPanel ${styles.group} ${styles.side}`} aria-label="Robot control" data-keep-target>
           {robotSection}
           {quickSection}
           {taskSection}
-          {sideNotes}
+          {keySection}
         </aside>
-        <div className={styles.mapArea}>{map}</div>
-        <div className={`glassPanel ${styles.group} ${styles.console}`} data-keep-target>
+        <section
+          className={`glassPanel ${styles.group} ${styles.console}`}
+          aria-label="Robot commands"
+          data-keep-target
+        >
           {sendSection}
           <div className={styles.stack}>
             {manualSection}
             {recentSection}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

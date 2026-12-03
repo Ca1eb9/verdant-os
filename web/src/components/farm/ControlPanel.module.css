@@ -39,10 +39,6 @@
   border-top: 1px solid var(--line);
 }
 
-.group > .message {
-  margin: 0 1rem 1rem;
-}
-
 .section {
   display: grid;
   gap: 0.6rem;
@@ -73,7 +69,7 @@
 
 @container (min-width: 900px) {
   .layout {
-    grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
+    grid-template-columns: minmax(320px, 360px) minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas:
       "side map"
@@ -86,29 +82,21 @@
     align-content: stretch;
   }
 
-  .console > .stack {
+  /* .group.console: beats the stacked layout's top hairline */
+  .group.console > .stack {
     border-top: 0;
     border-left: 1px solid var(--line);
   }
 }
 
 /*
- * Recent commands: a window that keeps its size whatever the list holds and
- * scrolls, newest at the top. It fills what the console has left beside Send
- * to node, and is never shorter than about five rows.
+ * Recent commands: a window of fixed size, about five rows, whatever the list
+ * holds or the rail beside it. It scrolls, newest at the top.
  */
-.recent {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-}
-
 .logWindow {
-  flex: 1 1 0;
-  min-height: 8.5rem;
+  height: 8.5rem;
   overflow-y: auto;
   overscroll-behavior: contain;
-  contain: size;
   border-radius: var(--radius-sm);
 }
 
