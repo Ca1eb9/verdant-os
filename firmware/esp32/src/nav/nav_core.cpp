@@ -155,7 +155,17 @@ void NavCore::on_tag(NodeIndex node, uint32_t now) {
           return;
         }
       }
-      Plan plan = set_path(ctx_.path[ctx_.path_len - 1]);
+      // Off the path (not a re-read of the tag it's leaving): past a missed
+      // target, say. Again in the same trip is the target missed on the way
+      // back too: stop rather than drive back and forth past it.
+      NodeIndex goal = ctx_.path[ctx_.path_len - 1];
+      if (node != ctx_.path[ctx_.path_index] && ++trip_replans_ > TRIP_REPLANS_MAX) {
+        char details[EVENT_DETAILS_LEN];
+        snprintf(details, sizeof(details), "missed tag: passed %s again", GRAPH_NODES[goal].id);
+        fault(details);
+        return;
+      }
+      Plan plan = set_path(goal);
       if (plan == Plan::Ok) {
         follow_path(now);
       } else {
@@ -717,6 +727,7 @@ void NavCore::complete_task() {
 }
 
 void NavCore::go_to_task(uint32_t now) {
+  trip_replans_ = 0;
   Plan plan = set_path(ctx_.current.target);
   if (plan != Plan::Ok) {
     go_idle(plan == Plan::PassiveElevator ? PASSIVE_ELEVATOR_REFUSAL : "target unreachable");
@@ -733,6 +744,7 @@ void NavCore::go_to_dock(uint32_t now) {
     redock();
     return;
   }
+  trip_replans_ = 0;
   Plan plan = set_path(GRAPH_DOCK);
   if (plan != Plan::Ok) {
     go_idle(plan == Plan::PassiveElevator ? PASSIVE_ELEVATOR_REFUSAL : "no path to the dock");

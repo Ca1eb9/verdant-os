@@ -433,7 +433,14 @@ purpose, so a stopped robot stays stopped and only the motor cutoff applies.
 - **Missed tag:** if the next tag isn't read within a timeout, stop, publish
   `error` and report `error`, keeping `task_id` and the last known node. When a
   known tag is read again, publish `recovery`, re-plan from that node and
-  continue.
+  continue. The timeout is halved toward an end of the track (a tag with no
+  node beyond it that way, or just before an elevator that is), where there
+  may be no track for the full run. With `END_WALL_ASSIST` on, the dock or
+  elevator wall read where it should be from its tag stands in for that tag.
+- **Target passed twice:** a tag off the path re-plans the trip (past a missed
+  target, it drives back to it). A second re-plan in one trip, the target
+  missed on the way back too, faults the same way (`missed tag: passed
+  <node> again`) rather than drive back and forth past it.
 - **Approach not finished:** the elevator or dock end wall isn't reached
   within a timeout, or the distance sensor it creeps in on isn't working
   (`rear distance sensor not working`). The robot faults the same way.

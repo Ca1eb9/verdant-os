@@ -203,6 +203,7 @@ class NavCore {
   // it, taken when the elevator tag was read.
   bool elevator_exit_backward_ = false;
   TaskContext ctx_ = {};
+  uint8_t trip_replans_ = 0;  // since the trip began (TRIP_REPLANS_MAX)
 
   float battery_pct_ = NAN;
   uint32_t charges_completed_ = 0;

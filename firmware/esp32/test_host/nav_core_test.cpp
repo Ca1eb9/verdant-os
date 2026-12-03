@@ -473,6 +473,32 @@ static void test_path_following() {
   CHECK(r.status() == RobotStatus::Idle && r.task().empty());
 }
 
+static void test_target_passed_twice() {
+  SCENARIO("target passed twice");
+  Rig r;
+  r.boot_at("dock-1");
+  r.command(navigate("t1", "water-01", TargetAction::Water, 10));
+  r.tag("cp-01");
+  // Past the missed target: back to it.
+  r.tag("cp-02");
+  CHECK(r.status() == RobotStatus::EnRoute && r.last_motion() == "edge cp-02>water-01");
+  r.tag("cp-02");  // a re-read of the tag it's leaving doesn't count
+  CHECK(r.status() == RobotStatus::EnRoute);
+  // Past it again on the way back: a missed tag, not back again. Task kept.
+  r.clear();
+  r.tag("cp-01");
+  CHECK(r.emitted({RobotEventType::Error}) && r.last_event().task_id == "t1");
+  CHECK(r.status() == RobotStatus::Error && r.task() == "t1" && r.last_motion() == "halt");
+
+  // A known tag recovers it: a new trip, so one more re-plan is allowed.
+  r.tag("cp-01");
+  CHECK(r.status() == RobotStatus::EnRoute && r.last_motion() == "edge cp-01>water-01");
+  r.tag("cp-02");
+  CHECK(r.status() == RobotStatus::EnRoute && r.last_motion() == "edge cp-02>water-01");
+  r.tag("water-01");
+  CHECK(r.status() == RobotStatus::Working);
+}
+
 static void test_drive_direction() {
   SCENARIO("forward, backward, elevator");
   Rig r;
@@ -1416,6 +1442,7 @@ int main() {
   test_navigate_edge_cases();
   test_command_path();
   test_path_following();
+  test_target_passed_twice();
   test_drive_direction();
   test_stop_resume();
   test_dock_trip_keeps_task();

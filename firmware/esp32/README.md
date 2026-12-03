@@ -128,6 +128,7 @@ otherwise, until the next tag.
 - After the elevator tag it creeps onto the platform until the end wall is `ELEVATOR_STOP_CM` away, lowering that side's stop distance (`Motion::stop_cm()`, written to `g_obstacle_*_stop_cm` for the sensor task) so the obstacle flag doesn't stop it at `OBSTACLE_STOP_CM`.
 - `start_docking` backs onto the dock at `DOCK_SPEED` until the charge contact brakes it. The rear sensor is ignored while docking (`stop_cm()` is NAN: no flag, not even a dead sensor's), as it can't measure as close as the charging pins.
 - Each elevator and dock tag must be read while the wall is still beyond `OBSTACLE_STOP_CM`.
+- `END_WALL_ASSIST` (off by default; only with the dock and elevator in place): driving toward the dock or an elevator tag, the sensor ahead reading the end wall within `END_WALL_TOLERANCE_CM` of where it is from that tag (`DOCK_TAG_WALL_CM`, `ELEVATOR_TAG_WALL_CM`), then closer with no tag read, counts as that tag (`Motion::take_wall_tag()`), so it docks or boards as usual. Only a wall seen coming through that window counts, not something that turns up close. With no wall there, a missed tag stops it as usual. Logged at boot when on.
 
 ### Faults
 
@@ -135,7 +136,8 @@ The nav loop calls `Motion::check()` every cycle and passes any fault to `NavCor
 
 | Fault | When |
 |---|---|
-| `missed tag` | `MISSED_TAG_TIMEOUT_MS` of driving with no tag. Time with the motors held off (obstacle ahead, motor cutoff) doesn't count |
+| `missed tag` | `MISSED_TAG_TIMEOUT_MS` of driving with no tag, or `MISSED_TAG_END_TIMEOUT_MS` (half) toward an end of the track: a tag with no node beyond it that way, or just before an elevator that is, as there may be no track for the full run. Time with the motors held off (obstacle ahead, motor cutoff) doesn't count |
+| `missed tag: passed <node> again` | A trip re-planned more than `TRIP_REPLANS_MAX` (1) times: past a missed target, back toward it, and past it again. Stops rather than drive back and forth |
 | `no tag found` | `CREEP_TIMEOUT_MS` of creeping after boot (the robot stays `initializing`) |
 | `couldn't get onto the elevator` | The end wall not reached after `APPROACH_TIMEOUT_MS` of driving |
 | `couldn't get onto the dock` | No charge contact after `APPROACH_TIMEOUT_MS` of backing on (dead charger, dirty pads, something in the way). The orchestrator raises an alert |

@@ -266,6 +266,87 @@ static void test_docking() {
   CHECK(same(m.check(now += 1, open_road(), false), "couldn't get onto the dock"));
 }
 
+static void test_track_ends() {
+  SCENARIO("track ends");
+  Sink s;
+  Motion m(s);
+  uint32_t now = 1000;
+
+  // Toward an end of the track, or just before an elevator at one: a missed
+  // tag stops it after MISSED_TAG_END_TIMEOUT_MS.
+  const char* ends[][2] = {{"water-11", "water-12"}, {"cp-01", "dock-1"}, {"water-01", "cp-02"},
+                           {"water-11", "cp-11"}, {"cp-11", "elev-1-L1"}, {"cp-02", "elev-1-L0"}};
+  for (auto& e : ends) {
+    m.follow_edge(N(e[0]), N(e[1]), EdgeDrive::Forward, now);
+    CHECK(m.check(now += MISSED_TAG_END_TIMEOUT_MS - 1, open_road(), false) == nullptr);
+    CHECK(same(m.check(now += 1, open_road(), false), "missed tag"));
+  }
+  // Anywhere else, MISSED_TAG_TIMEOUT_MS: the next node along isn't an end.
+  const char* inner[][2] = {{"water-01", "cp-01"}, {"dock-1", "cp-01"}, {"cp-11", "water-11"},
+                            {"elev-1-L1", "cp-11"}, {"water-12", "water-11"}};
+  for (auto& e : inner) {
+    m.follow_edge(N(e[0]), N(e[1]), EdgeDrive::Forward, now);
+    CHECK(m.check(now += MISSED_TAG_TIMEOUT_MS - 1, open_road(), false) == nullptr);
+    CHECK(same(m.check(now += 1, open_road(), false), "missed tag"));
+  }
+  // Off the elevator, the next edge's own: the full time.
+  m.follow_edge(N("elev-1-L1"), N("elev-1-L0"), EdgeDrive::ElevatorBackward, now);
+  m.check(now += 20, front(ELEVATOR_STOP_CM), false);
+  m.check(now += ELEVATOR_WAIT_MS, open_road(), false);
+  CHECK(m.check(now += MISSED_TAG_TIMEOUT_MS - 1, open_road(), false) == nullptr);
+  CHECK(same(m.check(now += 1, open_road(), false), "missed tag"));
+}
+
+static void test_end_wall_assist() {
+  SCENARIO("end wall assist");
+  Sink s;
+  Motion m(s);
+  m.set_end_wall_assist(true);
+  uint32_t now = 1000;
+  const float past = DOCK_TAG_WALL_CM - END_WALL_TOLERANCE_CM - 1;
+
+  // Backing toward the dock: its wall comes into the window where the tag
+  // is, then closer with no tag read. The tag counts as read, once.
+  m.follow_edge(N("cp-01"), N("dock-1"), EdgeDrive::Backward, now);
+  CHECK(m.check(now += 20, rear(DOCK_TAG_WALL_CM + 10), false) == nullptr);
+  CHECK(m.check(now += 20, rear(DOCK_TAG_WALL_CM + END_WALL_TOLERANCE_CM), false) == nullptr);
+  CHECK(m.take_wall_tag() == NO_NODE);
+  CHECK(m.check(now += 20, rear(past), false) == nullptr);
+  CHECK(m.take_wall_tag() == N("dock-1") && m.take_wall_tag() == NO_NODE);
+  CHECK(m.check(now += 20, rear(past - 1), false) == nullptr && m.take_wall_tag() == NO_NODE);
+
+  // Onto the elevator the same way, with the sensor ahead.
+  m.follow_edge(N("cp-11"), N("elev-1-L1"), EdgeDrive::Forward, now);
+  m.check(now += 20, front(ELEVATOR_TAG_WALL_CM), false);
+  m.check(now += 20, front(ELEVATOR_TAG_WALL_CM - END_WALL_TOLERANCE_CM - 1), false);
+  CHECK(m.take_wall_tag() == N("elev-1-L1"));
+
+  // Something that turns up close, not through the window: not the wall.
+  m.follow_edge(N("cp-01"), N("dock-1"), EdgeDrive::Backward, now);
+  m.check(now += 20, rear(past), false);
+  CHECK(m.take_wall_tag() == NO_NODE);
+  // Nor the other side, nor a wall when the tag ahead isn't the dock or an elevator.
+  m.follow_edge(N("cp-01"), N("dock-1"), EdgeDrive::Backward, now);
+  m.check(now += 20, front(DOCK_TAG_WALL_CM), false);
+  m.check(now += 20, front(past), false);
+  CHECK(m.take_wall_tag() == NO_NODE);
+  m.follow_edge(N("water-01"), N("cp-02"), EdgeDrive::Forward, now);
+  m.check(now += 20, front(ELEVATOR_TAG_WALL_CM), false);
+  m.check(now += 20, front(ELEVATOR_TAG_WALL_CM - END_WALL_TOLERANCE_CM - 1), false);
+  CHECK(m.take_wall_tag() == NO_NODE);
+  // No wall at all (no dock there): a missed tag, at the end timeout.
+  m.follow_edge(N("cp-01"), N("dock-1"), EdgeDrive::Backward, now);
+  CHECK(m.check(now += MISSED_TAG_END_TIMEOUT_MS - 1, open_road(), false) == nullptr);
+  CHECK(same(m.check(now += 1, open_road(), false), "missed tag") && m.take_wall_tag() == NO_NODE);
+
+  // Off (the default): the wall never stands in for the tag.
+  Motion off(s);
+  off.follow_edge(N("cp-01"), N("dock-1"), EdgeDrive::Backward, now);
+  off.check(now += 20, rear(DOCK_TAG_WALL_CM), false);
+  off.check(now += 20, rear(past), false);
+  CHECK(off.take_wall_tag() == NO_NODE);
+}
+
 static void test_other_hooks() {
   SCENARIO("halt, jog, creep");
   Sink s;
@@ -427,7 +508,8 @@ static void test_with_nav_core() {
   CHECK(r.core.status() == RobotStatus::EnRoute && r.sink.last_is_drive(CRUISE_SPEED));
   r.loop(MISSED_TAG_TIMEOUT_MS - 20);
   r.tag("water-01");
-  r.loop(MISSED_TAG_TIMEOUT_MS - 20);
+  // cp-02 is just before the elevator at the end of level 0: the end timeout.
+  r.loop(MISSED_TAG_END_TIMEOUT_MS - 20);
   CHECK(r.core.status() == RobotStatus::EnRoute);
   r.loop(20);
   CHECK(r.core.status() == RobotStatus::Error && r.sink.last().mode == DriveMode::Stop);
@@ -513,6 +595,8 @@ int main() {
   test_docking();
   test_other_hooks();
   test_manual_slow_zone();
+  test_track_ends();
+  test_end_wall_assist();
   test_timeouts();
   test_with_nav_core();
   printf("motion_test: %s\n", failures ? "FAILED" : "passed");

@@ -7,6 +7,31 @@
 #include <stdlib.h>
 
 #include "../config.h"
+#include "../utils/nav_helpers.h"
+
+namespace {
+
+// The node next to `n` the `way` it's heading on the same level, or NO_NODE
+// at the end of the track.
+NodeIndex beyond(NodeIndex n, Heading way) {
+  for (NodeIndex i = 0; i < GRAPH_NODE_COUNT; i++) {
+    Heading h;
+    if (has_edge(n, i) && compute_heading(n, i, h) && h == way) return i;
+  }
+  return NO_NODE;
+}
+
+// Driving from `from` to `to`, is `to` at an end of the track, or just before
+// an elevator that is (only the elevator's bay past it)?
+bool toward_track_end(NodeIndex from, NodeIndex to) {
+  Heading way;
+  if (!compute_heading(from, to, way)) return false;
+  NodeIndex next = beyond(to, way);
+  if (next == NO_NODE) return true;
+  return GRAPH_NODES[next].type == NodeType::Elevator && beyond(next, way) == NO_NODE;
+}
+
+}  // namespace
 
 void Motion::halt() {
   phase_ = Phase::Idle;
@@ -27,9 +52,16 @@ void Motion::drive(int16_t speed, uint32_t now) { start_manual(speed, PAD_PULSE_
 void Motion::follow_edge(NodeIndex from, NodeIndex to, EdgeDrive drive, uint32_t now) {
   switch (drive) {
     case EdgeDrive::Forward:
-    case EdgeDrive::Backward:
+    case EdgeDrive::Backward: {
       start_driving(Phase::Driving, drive == EdgeDrive::Backward, CRUISE_SPEED, now);
+      missed_tag_ms_ = toward_track_end(from, to) ? MISSED_TAG_END_TIMEOUT_MS : MISSED_TAG_TIMEOUT_MS;
+      NodeType type = GRAPH_NODES[to].type;
+      if (end_wall_assist_ && (type == NodeType::Dock || type == NodeType::Elevator)) {
+        wall_tag_ = to;
+        wall_cm_ = type == NodeType::Dock ? DOCK_TAG_WALL_CM : ELEVATOR_TAG_WALL_CM;
+      }
       break;
+    }
     case EdgeDrive::ElevatorForward:
     case EdgeDrive::ElevatorBackward:
       exit_backward_ = drive == EdgeDrive::ElevatorBackward;
@@ -128,12 +160,25 @@ const char* Motion::check(uint32_t now, const SensorData& s, bool motors_killed)
     return entering ? "couldn't get onto the elevator" : "couldn't get onto the dock";
   }
 
+  // The end wall read where it is from the tag, then closer: the tag was
+  // passed unread. Only a wall seen coming through that window counts, not
+  // something that turns up close.
+  if (phase_ == Phase::Driving && wall_tag_ != NO_NODE && !isnan(ahead_cm)) {
+    if (fabsf(ahead_cm - wall_cm_) <= END_WALL_TOLERANCE_CM) {
+      wall_seen_ = true;
+    } else if (wall_seen_ && ahead_cm < wall_cm_) {
+      wall_tag_found_ = wall_tag_;
+      wall_tag_ = NO_NODE;
+      return nullptr;
+    }
+  }
+
   if (phase_ == Phase::Driving && !slowed_ && !isnan(ahead_cm) && ahead_cm < SLOW_ZONE_CM) {
     slowed_ = true;
     send(DriveMode::Drive, backward_ ? -APPROACH_SPEED : APPROACH_SPEED, 0);
   }
   bool creeping = phase_ == Phase::Creeping;
-  if (driven_ms_ < (creeping ? CREEP_TIMEOUT_MS : MISSED_TAG_TIMEOUT_MS)) return nullptr;
+  if (driven_ms_ < (creeping ? CREEP_TIMEOUT_MS : missed_tag_ms_)) return nullptr;
   phase_ = Phase::Idle;
   return creeping ? "no tag found" : "missed tag";
 }
@@ -153,6 +198,12 @@ int16_t Motion::manual_speed() const {
     return manual_asked_;
   }
   return backward_ ? -APPROACH_SPEED : APPROACH_SPEED;
+}
+
+NodeIndex Motion::take_wall_tag() {
+  NodeIndex n = wall_tag_found_;
+  wall_tag_found_ = NO_NODE;
+  return n;
 }
 
 float Motion::stop_cm(bool rear) const {
@@ -176,6 +227,10 @@ void Motion::start_driving(Phase phase, bool backward, int16_t speed, uint32_t n
   phase_ = phase;
   backward_ = backward;
   slowed_ = false;
+  missed_tag_ms_ = MISSED_TAG_TIMEOUT_MS;  // follow_edge() sets an edge's own
+  wall_tag_ = NO_NODE;
+  wall_seen_ = false;
+  wall_tag_found_ = NO_NODE;
   driven_ms_ = 0;
   last_check_ms_ = now;
 }
