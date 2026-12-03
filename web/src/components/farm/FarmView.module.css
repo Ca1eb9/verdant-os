@@ -15,24 +15,7 @@
   line-height: 1.5;
 }
 
-.grid {
-  display: grid;
-  gap: 1rem;
-  align-items: start;
-}
-
 .mapCard {
   padding: 1rem;
   min-width: 0;
-}
-
-@media (min-width: 980px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr) 360px;
-  }
-
-  .grid > aside {
-    position: sticky;
-    top: 6rem;
-  }
 }

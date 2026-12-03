@@ -1,18 +1,120 @@
-.panel {
+/*
+ * The panel's sections share three surfaces, sized by the page's own width
+ * (the sidebar can be collapsed). Wide: a rail beside the map for what the
+ * robot is and is doing, and a console under the map for what to tell it
+ * next, ending on the rail's bottom line. Medium: the map on top, the rail
+ * and console under it. Narrow: one column, the map first. Within a surface,
+ * sections are split by hairlines.
+ */
+.frame {
+  container-type: inline-size;
+}
+
+.layout {
   display: grid;
-  gap: 1.1rem;
+  gap: 1rem;
+  grid-template-areas: "map" "side" "console";
+}
+
+.mapArea {
+  grid-area: map;
+  min-width: 0;
+}
+
+.side {
+  grid-area: side;
+}
+
+.console {
+  grid-area: console;
+}
+
+.group {
+  display: grid;
   align-content: start;
-  padding: 1rem;
+  min-width: 0;
+}
+
+.group > :is(.section, .stack) + :is(.section, .stack) {
+  border-top: 1px solid var(--line);
+}
+
+.group > .message {
+  margin: 0 1rem 1rem;
 }
 
 .section {
   display: grid;
   gap: 0.6rem;
+  align-content: start;
+  min-width: 0;
+  padding: 1rem;
 }
 
-.section + .section {
-  padding-top: 1rem;
+/* Manual control over Recent commands, beside Send to node */
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stack > .section + .section {
   border-top: 1px solid var(--line);
+}
+
+@container (min-width: 600px) {
+  .layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "map map"
+      "side console";
+  }
+}
+
+@container (min-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "side map"
+      "side console";
+  }
+
+  /* Send to node wider; a vertical hairline between the console's columns */
+  .console {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-content: stretch;
+  }
+
+  .console > .stack {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+}
+
+/*
+ * Recent commands: a window that keeps its size whatever the list holds and
+ * scrolls, newest at the top. It fills what the console has left beside Send
+ * to node, and is never shorter than about five rows.
+ */
+.recent {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.logWindow {
+  flex: 1 1 0;
+  min-height: 8.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  contain: size;
+  border-radius: var(--radius-sm);
+}
+
+.logWindow:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 
 .sectionHead {
@@ -293,10 +395,6 @@
 .log time {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-.keyRow {
-  padding-top: 0.2rem;
 }
 
 .keyForm {

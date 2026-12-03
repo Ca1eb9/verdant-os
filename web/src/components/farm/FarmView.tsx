@@ -82,44 +82,43 @@ export function FarmView() {
         </p>
       </header>
 
-      <div className={styles.grid}>
-        <div className={`glassPanel ${styles.mapCard}`}>
-          <FarmMap
-            scene={scene}
-            graph={graph}
-            robots={robots}
-            now={now}
-            selectedRobotId={selectedRobotId}
-            aisleY={aisleY}
-            onAisleChange={setManualAisle}
-            targetNodeId={targetNodeId}
-            targetable={targetable}
-            onNodeClick={(id) => setTargetNodeId((current) => (current === id ? null : id))}
-            onRobotClick={selectRobot}
-            route={route}
-            emptyMessage={emptyMessage}
-          />
-        </div>
-
-        <ControlPanel
-          source={source}
-          topology={topology}
-          graph={graph}
-          scene={scene}
-          robots={robots}
-          now={now}
-          selectedRobotId={selectedRobotId}
-          onSelectRobot={selectRobot}
-          targetNodeId={targetNodeId}
-          onTargetChange={(id) => {
-            setTargetNodeId(id);
-            const node = id ? graph.nodes.get(id) : undefined;
-            if (node) setManualAisle(node.y);
-          }}
-          onRouteStart={routes.startRoute}
-          onRouteClear={routes.clearRoute}
-        />
-      </div>
+      <ControlPanel
+        source={source}
+        topology={topology}
+        graph={graph}
+        scene={scene}
+        robots={robots}
+        now={now}
+        selectedRobotId={selectedRobotId}
+        onSelectRobot={selectRobot}
+        targetNodeId={targetNodeId}
+        onTargetChange={(id) => {
+          setTargetNodeId(id);
+          const node = id ? graph.nodes.get(id) : undefined;
+          if (node) setManualAisle(node.y);
+        }}
+        onRouteStart={routes.startRoute}
+        onRouteClear={routes.clearRoute}
+        map={
+          <div className={`glassPanel ${styles.mapCard}`}>
+            <FarmMap
+              scene={scene}
+              graph={graph}
+              robots={robots}
+              now={now}
+              selectedRobotId={selectedRobotId}
+              aisleY={aisleY}
+              onAisleChange={setManualAisle}
+              targetNodeId={targetNodeId}
+              targetable={targetable}
+              onNodeClick={(id) => setTargetNodeId((current) => (current === id ? null : id))}
+              onRobotClick={selectRobot}
+              route={route}
+              emptyMessage={emptyMessage}
+            />
+          </div>
+        }
+      />
     </section>
   );
 }

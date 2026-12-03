@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { CommandError, type CommandRecord, type CommandRequest, type FarmDataSource } from "@/lib/farm/data-source";
 import type { Scene } from "@/lib/farm/map/layout";
 import { dijkstra, isPassiveElevator, needsActiveElevator, resolveNode, type NavGraph } from "@/lib/farm/navigation";
@@ -19,6 +28,13 @@ import { usePreferences } from "@/components/preferences/PreferencesProvider";
 import styles from "@/components/farm/ControlPanel.module.css";
 
 const KEY_STORAGE = "verdantos:operator-key";
+type MessageAt = "side" | "manual" | "send";
+/** The card a command's reply belongs in */
+const MESSAGE_AT: Partial<Record<RobotCommand["command"], MessageAt>> = {
+  navigate: "send",
+  jog: "manual",
+  connect_controller: "manual",
+};
 const POLL_MS = 5_000;
 /**
  * Resend while a jog button is held, well under the robot's 500 ms pulse: its
@@ -105,6 +121,8 @@ export interface ControlPanelProps {
   /** Called after a command that moves the robot is accepted */
   onRouteStart: (robot: RobotView, targetNodeId: string) => void;
   onRouteClear: (robotId: string) => void;
+  /** The farm map's card: the panel's sections are grouped around it */
+  map: ReactNode;
 }
 
 export function ControlPanel({
@@ -120,6 +138,7 @@ export function ControlPanel({
   onTargetChange,
   onRouteStart,
   onRouteClear,
+  map,
 }: ControlPanelProps) {
   const { fmt } = usePreferences();
   const robot = robots.find((r) => r.id === selectedRobotId);
@@ -142,10 +161,18 @@ export function ControlPanel({
   const [jogging, setJogging] = useState<JogDirection | null>(null);
   const jogTimer = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  // Shown in the card the operator acted in: the side column, Manual control or Send to node
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string; at: MessageAt } | null>(null);
   // After Connect to RC: the robot and when its search window ends, until it confirms
   const [rcWait, setRcWait] = useState<{ robotId: string; until: number } | null>(null);
   const [recent, setRecent] = useState<CommandRecord[]>([]);
+  // Recent commands scroll in a window of fixed size, newest at the top: a
+  // new command (or another robot's list) brings the top back into view
+  const logRef = useRef<HTMLDivElement>(null);
+  const newestCommandId = recent[0]?.id;
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [newestCommandId]);
   // On FarmNet commands go straight to the broker, which only the farm network reaches
   const localMode = source.mode === "local";
   // Where operators sign in, their session authorizes commands instead of the key
@@ -209,9 +236,10 @@ export function ControlPanel({
     if (!robot) return;
     if (needsKey) {
       setShowKey(true);
-      setMessage({ tone: "error", text: "Enter the operator key to send commands." });
+      setMessage({ tone: "error", text: "Enter the operator key to send commands.", at: "side" });
       return;
     }
+    const at = MESSAGE_AT[request.command.command] ?? "side";
     setBusy(true);
     setMessage(null);
     try {
@@ -222,13 +250,14 @@ export function ControlPanel({
         text: target
           ? `Sent ${robot.id} to ${target}.`
           : `${COMMAND_LABEL[request.command.command]} sent to ${robot.id}.`,
+        at,
       });
       after?.();
       void refreshRecent();
     } catch (err) {
       const text = err instanceof Error ? err.message : "Could not send the command.";
       if (usesKey && err instanceof CommandError && err.status === 401) setShowKey(true);
-      setMessage({ tone: "error", text });
+      setMessage({ tone: "error", text, at });
     } finally {
       setBusy(false);
     }
@@ -310,6 +339,7 @@ export function ControlPanel({
       setMessage({
         tone: "ok",
         text: `${robot.id} is looking for its controller for ${RC_WINDOW_S} s: press the controller's Xbox button.`,
+        at: "manual",
       });
       setRcWait({ robotId: robot.id, until: Date.now() + RC_WINDOW_S * 1000 });
     });
@@ -319,12 +349,13 @@ export function ControlPanel({
     if (!rcWait) return;
     const waiting = robots.find((r) => r.id === rcWait.robotId);
     if (waiting?.controllerConnected) {
-      setMessage({ tone: "ok", text: `Controller connected to ${rcWait.robotId}.` });
+      setMessage({ tone: "ok", text: `Controller connected to ${rcWait.robotId}.`, at: "manual" });
       setRcWait(null);
     } else if (now >= rcWait.until) {
       setMessage({
         tone: "error",
         text: `${rcWait.robotId} didn't find its controller. Turn the controller on, press Connect to RC, then its Xbox button.`,
+        at: "manual",
       });
       setRcWait(null);
     }
@@ -357,7 +388,11 @@ export function ControlPanel({
       .sendCommand({ robot_id: robotId, command: { command: "jog", direction, priority: "critical", immediate: true } }, operatorKey)
       .catch((err) => {
         stopJog();
-        setMessage({ tone: "error", text: err instanceof Error ? err.message : "Could not send the command." });
+        setMessage({
+          tone: "error",
+          text: err instanceof Error ? err.message : "Could not send the command.",
+          at: "manual",
+        });
       });
 
   const startJog = (direction: JogDirection) => {
@@ -446,10 +481,8 @@ export function ControlPanel({
 
   const sendGo = () => {
     if (!robot || !target || !action) return;
-    if (targetBlocked) {
-      setMessage({ tone: "error", text: blockedText });
-      return;
-    }
+    // The Send card already says why
+    if (targetBlocked) return;
     if (goImmediate && !confirming) {
       setConfirming(true);
       return;
@@ -476,380 +509,423 @@ export function ControlPanel({
     setOperatorKey(value);
     setKeyDraft("");
     setShowKey(false);
-    setMessage(value ? { tone: "ok", text: "Operator key saved on this device." } : null);
+    setMessage(value ? { tone: "ok", text: "Operator key saved on this device.", at: "side" } : null);
   };
+
+  // A command's reply, in the card it came from
+  const note = (at: MessageAt) =>
+    message?.at === at ? (
+      <p className={`${styles.message} ${message.tone === "error" ? styles.messageError : ""}`} role="status">
+        {message.text}
+      </p>
+    ) : null;
 
   const aisleOf = (n: GraphNode | undefined) => (n ? scene.aisles.find((a) => a.y === n.y)?.name : undefined);
 
-  return (
-    <aside className={`glassPanel ${styles.panel}`} aria-label="Robot control" data-keep-target>
-      <section className={styles.section}>
-        <div className={styles.sectionHead}>
-          <span className="eyebrow">Robot</span>
-          <span className={styles.count}>{robots.length} connected</span>
+  const robotSection = (
+    <section className={styles.section}>
+      <div className={styles.sectionHead}>
+        <span className="eyebrow">Robot</span>
+        <span className={styles.count}>{robots.length} connected</span>
+      </div>
+      <select
+        id="robot-select"
+        className="controlSelect"
+        value={robot?.id ?? ""}
+        disabled={!robots.length}
+        onChange={(event) => event.target.value && onSelectRobot(event.target.value)}
+        aria-label="Robot"
+      >
+        {robots.length ? (
+          robots.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.id} · {isStale(r, now) ? "Offline" : statusLabel(r.status)}
+            </option>
+          ))
+        ) : (
+          <option value="">No robots online</option>
+        )}
+      </select>
+
+      <dl className={styles.facts}>
+        <div>
+          <dt>Status</dt>
+          <dd>
+            <span className={`${styles.pill} ${online ? styles[`st_${status}`] ?? "" : styles.offline}`}>
+              {robot ? (online ? statusLabel(robot.status) : "Offline") : "—"}
+            </span>
+          </dd>
         </div>
-        <select
-          id="robot-select"
-          className="controlSelect"
-          value={robot?.id ?? ""}
-          disabled={!robots.length}
-          onChange={(event) => event.target.value && onSelectRobot(event.target.value)}
-          aria-label="Robot"
-        >
-          {robots.length ? (
-            robots.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.id} · {isStale(r, now) ? "Offline" : statusLabel(r.status)}
-              </option>
-            ))
-          ) : (
-            <option value="">No robots online</option>
-          )}
-        </select>
+        <div>
+          <dt>Battery</dt>
+          <dd>{robot ? `${Math.round(robot.batteryPct)}%` : "—"}</dd>
+        </div>
+        <div>
+          <dt>Position</dt>
+          <dd>{node ? `${node.id} · Aisle ${aisleOf(node)} L${node.z + 1}` : robot ? "Unknown" : "—"}</dd>
+        </div>
+        <div>
+          <dt>Last seen</dt>
+          <dd>{robot ? fmt.time(robot.lastSeen) : "—"}</dd>
+        </div>
+        <div>
+          <dt>Air temperature</dt>
+          <dd>{robot?.temperatureC !== undefined ? fmt.temp(robot.temperatureC) : "—"}</dd>
+        </div>
+        <div>
+          <dt>Air humidity</dt>
+          <dd>{robot?.humidityPct !== undefined ? `${Math.round(robot.humidityPct)}%` : "—"}</dd>
+        </div>
+        <div>
+          <dt>Controller</dt>
+          <dd>
+            {robot?.controllerConnected === undefined ? "—" : robot.controllerConnected ? "Connected" : "Not connected"}
+          </dd>
+        </div>
+        <div className={styles.wide}>
+          <dt>Plant schedule</dt>
+          <dd>
+            {robot?.schedule ? (
+              <>
+                {plantLabel(robot.schedule)}
+                {describeSchedule(robot.schedule).map((line) => (
+                  <small key={line} className={styles.factNote}>{line}</small>
+                ))}
+              </>
+            ) : robot?.schedule === null ? "None" : "—"}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
 
-        <dl className={styles.facts}>
-          <div>
-            <dt>Status</dt>
-            <dd>
-              <span className={`${styles.pill} ${online ? styles[`st_${status}`] ?? "" : styles.offline}`}>
-                {robot ? (online ? statusLabel(robot.status) : "Offline") : "—"}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt>Battery</dt>
-            <dd>{robot ? `${Math.round(robot.batteryPct)}%` : "—"}</dd>
-          </div>
-          <div>
-            <dt>Position</dt>
-            <dd>{node ? `${node.id} · Aisle ${aisleOf(node)} L${node.z + 1}` : robot ? "Unknown" : "—"}</dd>
-          </div>
-          <div>
-            <dt>Last seen</dt>
-            <dd>{robot ? fmt.time(robot.lastSeen) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Air temperature</dt>
-            <dd>{robot?.temperatureC !== undefined ? fmt.temp(robot.temperatureC) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Air humidity</dt>
-            <dd>{robot?.humidityPct !== undefined ? `${Math.round(robot.humidityPct)}%` : "—"}</dd>
-          </div>
-          <div>
-            <dt>Controller</dt>
-            <dd>
-              {robot?.controllerConnected === undefined ? "—" : robot.controllerConnected ? "Connected" : "Not connected"}
-            </dd>
-          </div>
-          <div className={styles.wide}>
-            <dt>Plant schedule</dt>
-            <dd>
-              {robot?.schedule ? (
-                <>
-                  {plantLabel(robot.schedule)}
-                  {describeSchedule(robot.schedule).map((line) => (
-                    <small key={line} className={styles.factNote}>{line}</small>
-                  ))}
-                </>
-              ) : robot?.schedule === null ? "None" : "—"}
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className={styles.section}>
-        <span className="eyebrow">Quick actions</span>
-        <button type="button" className={`${styles.btn} ${styles.stop}`} disabled={!canStop || busy} onClick={sendStop}>
-          Stop
+  const quickSection = (
+    <section className={styles.section}>
+      <span className="eyebrow">Quick actions</span>
+      <button type="button" className={`${styles.btn} ${styles.stop}`} disabled={!canStop || busy} onClick={sendStop}>
+        Stop
+      </button>
+      <div className={styles.pair}>
+        <button type="button" className={styles.btn} disabled={!canResume || busy} onClick={sendResume}>
+          Resume
         </button>
-        <div className={styles.pair}>
-          <button type="button" className={styles.btn} disabled={!canResume || busy} onClick={sendResume}>
-            Resume
-          </button>
-          <button type="button" className={styles.btn} disabled={!canDock || busy} onClick={sendDock}>
-            Return to dock
-          </button>
-        </div>
+        <button type="button" className={styles.btn} disabled={!canDock || busy} onClick={sendDock}>
+          Return to dock
+        </button>
+      </div>
+      <span
+        className={styles.tip}
+        title={
+          canEndCharge
+            ? "Ends charging now: the robot carries on with its task, or goes idle."
+            : "Only while the robot is going to the dock, docking or charging."
+        }
+      >
+        <button type="button" className={styles.btn} disabled={!canEndCharge || busy} onClick={sendEndCharge}>
+          Charge complete
+        </button>
+      </span>
+      {MANUAL_ELEVATOR && onElevator ? (
         <span
           className={styles.tip}
-          title={
-            canEndCharge
-              ? "Ends charging now: the robot carries on with its task, or goes idle."
-              : "Only while the robot is going to the dock, docking or charging."
-          }
+          title="Press once the elevator has stopped at the robot's next level and it is safe to drive off. The robot waits on the elevator until then."
         >
-          <button type="button" className={styles.btn} disabled={!canEndCharge || busy} onClick={sendEndCharge}>
-            Charge complete
+          <button type="button" className={styles.btn} disabled={busy} onClick={sendElevatorArrived}>
+            Elevator arrived
           </button>
         </span>
-        {MANUAL_ELEVATOR && onElevator ? (
-          <span
-            className={styles.tip}
-            title="Press once the elevator has stopped at the robot's next level and it is safe to drive off. The robot waits on the elevator until then."
-          >
-            <button type="button" className={styles.btn} disabled={busy} onClick={sendElevatorArrived}>
-              Elevator arrived
-            </button>
-          </span>
-        ) : null}
-        <label className={styles.check}>
-          <input
-            id="quick-immediate"
-            type="checkbox"
-            checked={quickImmediate}
-            onChange={(event) => setQuickImmediate(event.target.checked)}
-          />
-          <span>
-            Send Stop and Return to dock as <strong>immediate</strong>
-            <small>Off: added to the robot&apos;s task queue at critical priority. Resume is always immediate.</small>
-          </span>
-        </label>
-      </section>
-
-      <section className={styles.section}>
-        <div className={styles.sectionHead}>
-          <span className="eyebrow">Current task</span>
-          {task ? <span className={styles.count}>{task.id.slice(0, 8)}</span> : null}
-        </div>
-        <p className={task ? styles.taskText : styles.muted}>{robot ? taskText ?? "No task" : "—"}</p>
-        {/* the wrapper carries the tooltip, since disabled buttons don't get hover events everywhere */}
-        <span className={styles.tip} title={cancelTitle}>
-          <button
-            type="button"
-            className={`${styles.btn} ${confirmingCancel ? styles.confirm : styles.caution}`}
-            disabled={!canCancel || busy}
-            onClick={sendCancel}
-          >
-            {confirmingCancel ? "Confirm: cancel current task" : "Cancel task"}
-          </button>
-        </span>
-        {stopActive ? <p className={styles.muted}>Stop in progress. Use Resume to release the robot.</p> : null}
-        {confirmingCancel ? (
-          <button type="button" className={styles.linkBtn} onClick={() => setConfirmingCancel(false)}>
-            Keep task
-          </button>
-        ) : null}
-        {localMode && queued !== undefined ? (
-          <>
-            <span className={styles.tip} title={clearTitle}>
-              <button
-                type="button"
-                className={`${styles.btn} ${confirmingClear ? styles.confirm : styles.caution}`}
-                disabled={!canClear || busy}
-                onClick={sendClear}
-              >
-                {confirmingClear
-                  ? `Confirm: cancel ${queued === 1 ? "1 queued task" : `${queued} queued tasks`}`
-                  : `Clear queue (${queued})`}
-              </button>
-            </span>
-            {confirmingClear ? (
-              <button type="button" className={styles.linkBtn} onClick={() => setConfirmingClear(false)}>
-                Keep queue
-              </button>
-            ) : null}
-          </>
-        ) : null}
-      </section>
-
-      {localMode ? (
-        <section className={styles.section}>
-          <div className={styles.sectionHead}>
-            <span className="eyebrow">Manual control</span>
-            {inManual ? <span className={`${styles.pill} ${styles.st_manual}`}>Manual</span> : null}
-          </div>
-          {inManual || manualArmed ? (
-            <>
-              <div className={styles.pair}>
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.jog} ${jogging === "backward" ? styles.jogActive : ""}`}
-                  disabled={!canJog}
-                  aria-pressed={jogging === "backward"}
-                  {...holdProps("backward")}
-                >
-                  ◀ Back
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.jog} ${jogging === "forward" ? styles.jogActive : ""}`}
-                  disabled={!canJog}
-                  aria-pressed={jogging === "forward"}
-                  {...holdProps("forward")}
-                >
-                  Forward ▶
-                </button>
-              </div>
-              <p className={styles.muted}>
-                {canJog
-                  ? `Hold to drive; the robot stops within half a second of letting go. After ${MANUAL_TIMEOUT_S} s without input, or on Resume, it takes back control${task ? ` and continues ${taskText}` : ""}.`
-                  : manualTitle}
-              </p>
-            </>
-          ) : confirmingManual ? (
-            <>
-              <button
-                type="button"
-                className={`${styles.btn} ${styles.confirm}`}
-                disabled={!canJog}
-                onClick={() => {
-                  setManualArmed(true);
-                  setConfirmingManual(false);
-                }}
-              >
-                Confirm: take manual control
-              </button>
-              <p className={styles.muted}>
-                {task
-                  ? `Pauses ${taskText} while you drive. It continues ${MANUAL_TIMEOUT_S} s after your last input, or on Resume.`
-                  : `The robot stays in manual until ${MANUAL_TIMEOUT_S} s after your last input, or until Resume.`}
-              </p>
-              <button type="button" className={styles.linkBtn} onClick={() => setConfirmingManual(false)}>
-                Not now
-              </button>
-            </>
-          ) : (
-            <span className={styles.tip} title={manualTitle}>
-              <button
-                type="button"
-                className={`${styles.btn} ${styles.caution}`}
-                disabled={!canJog}
-                onClick={() => setConfirmingManual(true)}
-              >
-                Take manual control
-              </button>
-            </span>
-          )}
-          <span
-            className={styles.tip}
-            title={
-              !online
-                ? "The robot is offline."
-                : robot?.controllerConnected
-                  ? "Its controller is already connected."
-                  : `The robot looks for its controller for ${RC_WINDOW_S} s.`
-            }
-          >
-            <button
-              type="button"
-              className={styles.btn}
-              disabled={!online || busy || Boolean(robot?.controllerConnected) || rcWait !== null}
-              onClick={sendConnectRc}
-            >
-              {rcWait ? "Looking for controller…" : "Connect to RC"}
-            </button>
-          </span>
-        </section>
       ) : null}
+      <label className={styles.check}>
+        <input
+          id="quick-immediate"
+          type="checkbox"
+          checked={quickImmediate}
+          onChange={(event) => setQuickImmediate(event.target.checked)}
+        />
+        <span>
+          Send Stop and Return to dock as <strong>immediate</strong>
+          <small>Off: added to the robot&apos;s task queue at critical priority. Resume is always immediate.</small>
+        </span>
+      </label>
+    </section>
+  );
 
-      <section className={styles.section}>
-        <span className="eyebrow">Send to node</span>
-        <label className={styles.field}>
-          <span>Target</span>
-          <select
-            id="target-node"
-            className="controlSelect"
-            value={targetNodeId ?? ""}
-            onChange={(event) => onTargetChange(event.target.value || null)}
-          >
-            <option value="">Pick on the map or choose…</option>
-            {targetGroups.map((group) => (
-              <optgroup key={group.label} label={group.label}>
-                {group.nodes.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.id} ({n.type}){needsRideUp(n) ? " · elevator only goes down" : ""}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-
-        <div className={styles.pair}>
-          <label className={styles.field}>
-            <span>Action at target</span>
-            <select
-              id="target-action"
-              className="controlSelect"
-              value={action}
-              disabled={!actions.length}
-              onChange={(event) => setAction(event.target.value as ActionAtTarget)}
-            >
-              {actions.length ? (
-                actions.map((a) => (
-                  <option key={a} value={a}>
-                    {ACTION_LABEL[a]}
-                  </option>
-                ))
-              ) : (
-                <option value="">—</option>
-              )}
-            </select>
-          </label>
-          <label className={styles.field}>
-            <span>Duration (min)</span>
-            <input
-              id="target-duration"
-              className="controlSelect"
-              type="number"
-              min={1}
-              max={1440}
-              step={1}
-              inputMode="numeric"
-              placeholder="Default"
-              value={durationMin}
-              onChange={(event) => setDurationMin(event.target.value)}
-            />
-          </label>
-        </div>
-
-        <label className={styles.check}>
-          <input
-            id="go-immediate"
-            type="checkbox"
-            checked={goImmediate}
-            onChange={(event) => {
-              setGoImmediate(event.target.checked);
-              setConfirming(false);
-            }}
-          />
-          <span>
-            Immediate
-            <small>Interrupts the robot&apos;s current task instead of queueing behind it.</small>
-          </span>
-        </label>
-
+  const taskSection = (
+    <section className={styles.section}>
+      <div className={styles.sectionHead}>
+        <span className="eyebrow">Current task</span>
+        {task ? <span className={styles.count}>{task.id.slice(0, 8)}</span> : null}
+      </div>
+      <p className={task ? styles.taskText : styles.muted}>{robot ? taskText ?? "No task" : "—"}</p>
+      {/* the wrapper carries the tooltip, since disabled buttons don't get hover events everywhere */}
+      <span className={styles.tip} title={cancelTitle}>
         <button
           type="button"
-          className={`${styles.btn} ${confirming ? styles.confirm : styles.primary}`}
-          disabled={!canGo || busy}
-          onClick={sendGo}
+          className={`${styles.btn} ${confirmingCancel ? styles.confirm : styles.caution}`}
+          disabled={!canCancel || busy}
+          onClick={sendCancel}
         >
-          {confirming ? "Confirm: interrupt current task" : target ? `Send ${robot?.id ?? "robot"} to ${target.id}` : "Send to node"}
+          {confirmingCancel ? "Confirm: cancel current task" : "Cancel task"}
         </button>
-        {confirming ? (
-          <button type="button" className={styles.linkBtn} onClick={() => setConfirming(false)}>
-            Cancel
-          </button>
-        ) : null}
-        {targetBlocked ? (
-          <p className={`${styles.message} ${styles.messageError}`} role="status">
-            {blockedText}
-          </p>
-        ) : null}
-      </section>
+      </span>
+      {stopActive ? <p className={styles.muted}>Stop in progress. Use Resume to release the robot.</p> : null}
+      {confirmingCancel ? (
+        <button type="button" className={styles.linkBtn} onClick={() => setConfirmingCancel(false)}>
+          Keep task
+        </button>
+      ) : null}
+      {localMode && queued !== undefined ? (
+        <>
+          <span className={styles.tip} title={clearTitle}>
+            <button
+              type="button"
+              className={`${styles.btn} ${confirmingClear ? styles.confirm : styles.caution}`}
+              disabled={!canClear || busy}
+              onClick={sendClear}
+            >
+              {confirmingClear
+                ? `Confirm: cancel ${queued === 1 ? "1 queued task" : `${queued} queued tasks`}`
+                : `Clear queue (${queued})`}
+            </button>
+          </span>
+          {confirmingClear ? (
+            <button type="button" className={styles.linkBtn} onClick={() => setConfirmingClear(false)}>
+              Keep queue
+            </button>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  );
 
-      {message ? (
-        <p className={`${styles.message} ${message.tone === "error" ? styles.messageError : ""}`} role="status">
-          {message.text}
+  const keySection = usesKey ? (
+    <section className={styles.section}>
+      {showKey ? (
+        <form
+          className={styles.keyForm}
+          onSubmit={(event) => {
+            event.preventDefault();
+            saveKey();
+          }}
+        >
+          <input
+            id="operator-key"
+            className="controlSelect"
+            type="password"
+            autoComplete="off"
+            placeholder="Operator key"
+            value={keyDraft}
+            onChange={(event) => setKeyDraft(event.target.value)}
+          />
+          <button type="submit" className={styles.btn}>
+            Save
+          </button>
+        </form>
+      ) : (
+        <button type="button" className={styles.linkBtn} onClick={() => setShowKey(true)}>
+          {operatorKey ? "Change operator key" : "Set operator key"}
+        </button>
+      )}
+    </section>
+  ) : null;
+
+  const manualSection = localMode ? (
+    <section className={styles.section}>
+      <div className={styles.sectionHead}>
+        <span className="eyebrow">Manual control</span>
+        {inManual ? <span className={`${styles.pill} ${styles.st_manual}`}>Manual</span> : null}
+      </div>
+      {inManual || manualArmed ? (
+        <>
+          <div className={styles.pair}>
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.jog} ${jogging === "backward" ? styles.jogActive : ""}`}
+              disabled={!canJog}
+              aria-pressed={jogging === "backward"}
+              {...holdProps("backward")}
+            >
+              ◀ Back
+            </button>
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.jog} ${jogging === "forward" ? styles.jogActive : ""}`}
+              disabled={!canJog}
+              aria-pressed={jogging === "forward"}
+              {...holdProps("forward")}
+            >
+              Forward ▶
+            </button>
+          </div>
+          <p className={styles.muted}>
+            {canJog
+              ? `Hold to drive; the robot stops within half a second of letting go. After ${MANUAL_TIMEOUT_S} s without input, or on Resume, it takes back control${task ? ` and continues ${taskText}` : ""}.`
+              : manualTitle}
+          </p>
+        </>
+      ) : confirmingManual ? (
+        <>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.confirm}`}
+            disabled={!canJog}
+            onClick={() => {
+              setManualArmed(true);
+              setConfirmingManual(false);
+            }}
+          >
+            Confirm: take manual control
+          </button>
+          <p className={styles.muted}>
+            {task
+              ? `Pauses ${taskText} while you drive. It continues ${MANUAL_TIMEOUT_S} s after your last input, or on Resume.`
+              : `The robot stays in manual until ${MANUAL_TIMEOUT_S} s after your last input, or until Resume.`}
+          </p>
+          <button type="button" className={styles.linkBtn} onClick={() => setConfirmingManual(false)}>
+            Not now
+          </button>
+        </>
+      ) : (
+        <span className={styles.tip} title={manualTitle}>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.caution}`}
+            disabled={!canJog}
+            onClick={() => setConfirmingManual(true)}
+          >
+            Take manual control
+          </button>
+        </span>
+      )}
+      <span
+        className={styles.tip}
+        title={
+          !online
+            ? "The robot is offline."
+            : robot?.controllerConnected
+              ? "Its controller is already connected."
+              : `The robot looks for its controller for ${RC_WINDOW_S} s.`
+        }
+      >
+        <button
+          type="button"
+          className={styles.btn}
+          disabled={!online || busy || Boolean(robot?.controllerConnected) || rcWait !== null}
+          onClick={sendConnectRc}
+        >
+          {rcWait ? "Looking for controller…" : "Connect to RC"}
+        </button>
+      </span>
+      {note("manual")}
+    </section>
+  ) : null;
+
+  const sendSection = (
+    <section className={styles.section}>
+      <span className="eyebrow">Send to node</span>
+      <label className={styles.field}>
+        <span>Target</span>
+        <select
+          id="target-node"
+          className="controlSelect"
+          value={targetNodeId ?? ""}
+          onChange={(event) => onTargetChange(event.target.value || null)}
+        >
+          <option value="">Pick on the map or choose…</option>
+          {targetGroups.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.nodes.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.id} ({n.type}){needsRideUp(n) ? " · elevator only goes down" : ""}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+
+      <div className={styles.pair}>
+        <label className={styles.field}>
+          <span>Action at target</span>
+          <select
+            id="target-action"
+            className="controlSelect"
+            value={action}
+            disabled={!actions.length}
+            onChange={(event) => setAction(event.target.value as ActionAtTarget)}
+          >
+            {actions.length ? (
+              actions.map((a) => (
+                <option key={a} value={a}>
+                  {ACTION_LABEL[a]}
+                </option>
+              ))
+            ) : (
+              <option value="">—</option>
+            )}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>Duration (min)</span>
+          <input
+            id="target-duration"
+            className="controlSelect"
+            type="number"
+            min={1}
+            max={1440}
+            step={1}
+            inputMode="numeric"
+            placeholder="Default"
+            value={durationMin}
+            onChange={(event) => setDurationMin(event.target.value)}
+          />
+        </label>
+      </div>
+
+      <label className={styles.check}>
+        <input
+          id="go-immediate"
+          type="checkbox"
+          checked={goImmediate}
+          onChange={(event) => {
+            setGoImmediate(event.target.checked);
+            setConfirming(false);
+          }}
+        />
+        <span>
+          Immediate
+          <small>Interrupts the robot&apos;s current task instead of queueing behind it.</small>
+        </span>
+      </label>
+
+      <button
+        type="button"
+        className={`${styles.btn} ${confirming ? styles.confirm : styles.primary}`}
+        disabled={!canGo || busy}
+        onClick={sendGo}
+      >
+        {confirming ? "Confirm: interrupt current task" : target ? `Send ${robot?.id ?? "robot"} to ${target.id}` : "Send to node"}
+      </button>
+      {confirming ? (
+        <button type="button" className={styles.linkBtn} onClick={() => setConfirming(false)}>
+          Cancel
+        </button>
+      ) : null}
+      {targetBlocked ? (
+        <p className={`${styles.message} ${styles.messageError}`} role="status">
+          {blockedText}
         </p>
       ) : null}
+      {note("send")}
+    </section>
+  );
 
-      <section className={styles.section}>
-        <div className={styles.sectionHead}>
-          <span className="eyebrow">Recent commands</span>
-        </div>
+  const recentSection = (
+    <section className={`${styles.section} ${styles.recent}`}>
+      <div className={styles.sectionHead}>
+        <span className="eyebrow">Recent commands</span>
+      </div>
+      <div ref={logRef} className={styles.logWindow} role="region" aria-label="Recent commands" tabIndex={0}>
         {recent.length ? (
           <ol className={styles.log}>
             {recent.map((cmd) => (
@@ -868,38 +944,35 @@ export function ControlPanel({
         ) : (
           <p className={styles.muted}>No commands yet.</p>
         )}
-      </section>
+      </div>
+    </section>
+  );
 
-      {usesKey ? (
-        <section className={styles.keyRow}>
-          {showKey ? (
-            <form
-              className={styles.keyForm}
-              onSubmit={(event) => {
-                event.preventDefault();
-                saveKey();
-              }}
-            >
-              <input
-                id="operator-key"
-                className="controlSelect"
-                type="password"
-                autoComplete="off"
-                placeholder="Operator key"
-                value={keyDraft}
-                onChange={(event) => setKeyDraft(event.target.value)}
-              />
-              <button type="submit" className={styles.btn}>
-                Save
-              </button>
-            </form>
-          ) : (
-            <button type="button" className={styles.linkBtn} onClick={() => setShowKey(true)}>
-              {operatorKey ? "Change operator key" : "Set operator key"}
-            </button>
-          )}
-        </section>
-      ) : null}
-    </aside>
+  const sideNotes = (
+    <>
+      {note("side")}
+      {keySection}
+    </>
+  );
+
+  return (
+    <div className={styles.frame}>
+      <div className={styles.layout}>
+        <aside className={`glassPanel ${styles.group} ${styles.side}`} aria-label="Robot control" data-keep-target>
+          {robotSection}
+          {quickSection}
+          {taskSection}
+          {sideNotes}
+        </aside>
+        <div className={styles.mapArea}>{map}</div>
+        <div className={`glassPanel ${styles.group} ${styles.console}`} data-keep-target>
+          {sendSection}
+          <div className={styles.stack}>
+            {manualSection}
+            {recentSection}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
