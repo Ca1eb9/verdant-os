@@ -11,6 +11,9 @@ import {
   TaskPriority,
   TaskStatus,
   buildGraph,
+  dijkstra,
+  isPassiveElevator,
+  needsActiveElevator,
 } from "@farm/shared";
 import { loadConfig } from "../src/config.js";
 import { nextTask, validatePlants, type PlantPlan } from "../src/scheduler.js";
@@ -36,7 +39,7 @@ function config(robotPlants: unknown[], schedules: unknown[] = [BASIL]): Orchest
   return { ...loadConfig(), plant_schedules: schedules, robot_plants: robotPlants } as OrchestratorConfig;
 }
 
-const plan: PlantPlan = validatePlants(config([ENTRY]), graph)[0];
+const plan: PlantPlan = validatePlants(config([ENTRY]), graph, false)[0];
 const NOW = 100 * 24 * HOUR;
 
 function done(
@@ -62,7 +65,7 @@ function done(
 describe("validatePlants", () => {
   it("accepts the checked-in config", () => {
     const path = fileURLToPath(new URL("../../orchestrator-config.json", import.meta.url));
-    const plans = validatePlants(loadConfig(path), graph);
+    const plans = validatePlants(loadConfig(path), graph, false);
     assert.equal(plans.length, 1);
     assert.equal(plans[0].schedule.plant_type, "basil");
   });
@@ -80,18 +83,26 @@ describe("validatePlants", () => {
       null,
       "robot-1",
     ];
-    assert.deepEqual(validatePlants(config(bad), graph), []);
-    assert.equal(validatePlants(config([ENTRY, ENTRY]), graph).length, 1);
-    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, light_duration_ms: 25 * HOUR }]), graph), []);
-    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, water_interval_ms: -1 }]), graph), []);
-    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, water_duration_ms: 4 * HOUR }]), graph), []);
-    assert.deepEqual(validatePlants({ ...config([]), robot_plants: "x" } as never, graph), []);
+    assert.deepEqual(validatePlants(config(bad), graph, false), []);
+    assert.equal(validatePlants(config([ENTRY, ENTRY]), graph, false).length, 1);
+    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, light_duration_ms: 25 * HOUR }]), graph, false), []);
+    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, water_interval_ms: -1 }]), graph, false), []);
+    assert.deepEqual(validatePlants(config([ENTRY], [{ ...BASIL, water_duration_ms: 4 * HOUR }]), graph, false), []);
+    assert.deepEqual(validatePlants({ ...config([]), robot_plants: "x" } as never, graph, false), []);
+  });
+
+  it("skips a plant only reached by riding a passive elevator up", () => {
+    const upstairs = { ...ENTRY, water_node: "water-11", grow_node: "cp-11" };
+    assert.equal(validatePlants(config([upstairs]), graph, false).length, 1);
+    assert.deepEqual(validatePlants(config([upstairs]), graph, true), []);
+    // Level 0 needs no ride: still scheduled
+    assert.equal(validatePlants(config([ENTRY]), graph, true).length, 1);
   });
 
   it("turns the scheduler off for a bad interval", () => {
     for (const bad of [0, -1, NaN, "60000", undefined]) {
-      assert.deepEqual(validatePlants({ ...config([ENTRY]), scheduler_interval_ms: bad } as never, graph), []);
-      assert.deepEqual(validatePlants({ ...config([ENTRY]), task_retry_delay_ms: bad } as never, graph), []);
+      assert.deepEqual(validatePlants({ ...config([ENTRY]), scheduler_interval_ms: bad } as never, graph, false), []);
+      assert.deepEqual(validatePlants({ ...config([ENTRY]), task_retry_delay_ms: bad } as never, graph, false), []);
     }
   });
 });
@@ -189,5 +200,64 @@ describe("nextTask", () => {
     // Nor does light in the future count
     const lit = [done("water", HOUR), done("grow", -HOUR, { duration_ms: 16 * HOUR })];
     assert.equal(nextTask(plan, [], lit, NOW, RETRY)?.duration_ms, 3 * HOUR);
+  });
+});
+
+describe("needsActiveElevator", () => {
+  const route = (g: typeof graph, from: string, to: string) => dijkstra(g, from, to)!;
+
+  it("refuses riding up, and allows riding down from the top", () => {
+    assert.equal(needsActiveElevator(graph, route(graph, "dock-1", "cp-11")), true);
+    assert.equal(needsActiveElevator(graph, route(graph, "cp-11", "dock-1")), false);
+    assert.equal(needsActiveElevator(graph, route(graph, "dock-1", "cp-02")), false);
+    // Driving away from the elevator's level-0 tag isn't a ride
+    assert.equal(needsActiveElevator(graph, route(graph, "elev-1-L0", "cp-01")), false);
+  });
+
+  it("refuses boarding on a middle level: the elevator waits at the top", () => {
+    const three = buildGraph(JSON.parse(readFileSync(new URL(
+      "../../../firmware/esp32/test_host/fixtures/three_level_topology.json", import.meta.url), "utf-8")));
+    assert.equal(needsActiveElevator(three, route(three, "cp-22", "dock-1")), false);  // top to bottom
+    assert.equal(needsActiveElevator(three, route(three, "cp-21", "cp-11")), false);   // top to middle
+    assert.equal(needsActiveElevator(three, route(three, "cp-11", "dock-1")), true);   // middle to bottom
+    assert.equal(needsActiveElevator(three, route(three, "cp-11", "cp-21")), true);    // middle to top
+  });
+
+  it("judges each step on a farm with two shafts joined on level 0", () => {
+    const node = (id: string, x: number, y: number, z: number, type: "dock" | "checkpoint" | "elevator") =>
+      ({ id, tag_id: id, x, y, z, type });
+    const edge = (from: string, to: string, cost = 1) => ({ from, to, cost, bidirectional: true });
+    const two = buildGraph({
+      version: "test",
+      name: "two shafts",
+      nodes: [
+        node("dock-1", 0, 0, 0, "dock"), node("cp-a0", 1, 0, 0, "checkpoint"), node("cp-a2", 1, 0, 2, "checkpoint"),
+        node("cp-b0", 1, 1, 0, "checkpoint"), node("cp-b2", 1, 1, 2, "checkpoint"),
+        node("elev-a-L0", 4, 0, 0, "elevator"), node("elev-a-L1", 4, 0, 1, "elevator"),
+        node("elev-a-L2", 4, 0, 2, "elevator"), node("elev-b-L0", 4, 1, 0, "elevator"),
+        node("elev-b-L1", 4, 1, 1, "elevator"), node("elev-b-L2", 4, 1, 2, "elevator"),
+      ],
+      edges: [
+        edge("dock-1", "cp-a0"), edge("cp-a0", "elev-a-L0"), edge("elev-a-L2", "cp-a2"),
+        edge("elev-b-L0", "cp-b0"), edge("elev-b-L2", "cp-b2"),
+        edge("elev-a-L0", "elev-a-L1", 3), edge("elev-a-L1", "elev-a-L2", 3),
+        edge("elev-b-L0", "elev-b-L1", 3), edge("elev-b-L1", "elev-b-L2", 3),
+        edge("elev-a-L0", "elev-b-L0", 2),
+      ],
+    });
+    // Crossing between shafts on one level isn't a ride
+    assert.equal(needsActiveElevator(two, route(two, "dock-1", "cp-b0")), false);
+    assert.equal(needsActiveElevator(two, route(two, "cp-b0", "dock-1")), false);
+    // Down shaft A from its top, then across
+    assert.equal(needsActiveElevator(two, route(two, "cp-a2", "cp-b0")), false);
+    // Down A, across, then up B
+    assert.equal(needsActiveElevator(two, route(two, "cp-a2", "cp-b2")), true);
+  });
+
+  it("counts anything but missing or false passive_elevator as passive", () => {
+    assert.equal(isPassiveElevator({ ...topology, passive_elevator: undefined }), false);
+    assert.equal(isPassiveElevator({ ...topology, passive_elevator: false }), false);
+    assert.equal(isPassiveElevator({ ...topology, passive_elevator: true }), true);
+    assert.equal(isPassiveElevator({ ...topology, passive_elevator: "yes" } as never), true);
   });
 });

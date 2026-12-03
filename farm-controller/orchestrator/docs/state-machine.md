@@ -80,8 +80,8 @@ stateDiagram-v2
 
     pending --> assigned : dispatched - robot idle, no task, node known,<br/>task pinned to it or unpinned, retry delay over,<br/>battery above low + margin (stop and dock exempt)
     pending --> completed : return_to_dock dispatched<br/>while the robot is at a dock node
-    pending --> failed : navigate dispatched<br/>with no path to the target
-    pending --> cancelled : cancel with this task_id
+    pending --> failed : navigate dispatched with no path to the target,<br/>or a route the passive elevator can't take
+    pending --> cancelled : cancel with this task_id,<br/>or clear_queue for its robot (not a stop)
 
     state "Held by a robot" as Held {
         assigned --> in_progress : telemetry - robot working<br/>with this task_id
@@ -208,13 +208,14 @@ From `farm/commands/local` (dashboard on the farm network) and
 
 | Command | Handling |
 |---|---|
-| `navigate` | Unknown target or duplicate id: ignored. Immediate: dispatched now, the current task goes back to the queue. Otherwise: queued, pinned to `robot_id` if given |
+| `navigate` | Unknown target or duplicate id: ignored. With a passive elevator, a target whose route rides it up or boards it below its top level, or from which the robot couldn't get back to the dock: refused, before an immediate one touches the current task. The route is judged from the robot's node; from the dock for a robot that hasn't read a tag, an unknown robot or a navigate with no `robot_id`, so an unpinned navigate to an upper level is always refused. Immediate: dispatched now, the current task goes back to the queue. Otherwise: queued, pinned to `robot_id` if given |
 | `stop` | Immediate: sent to the robot(s). Otherwise: a stop task per robot (the dashboard sends it as critical), run when the robot is next idle ("pause after the current task"). A robot with no `current_node` yet (initializing) never takes queued work, so it gets the stop straight away |
 | `return_to_dock` | Immediate: sent to the robot(s). Otherwise: a dock task per robot |
 | `resume` | Always sent straight to the robot(s); also ends `manual` |
 | `elevator_arrived` | Farm network only, like `jog`: sent straight to the named robot, never queued. |
 | `charge_complete` | Always sent straight to the robot(s), like `resume`: ends a dock trip as if it had charged |
 | `cancel` | Needs a `robot_id` or `task_id`. Cancels that queued or assigned task, or the robot's current task, including while `lost`. Refused for an assigned stop task (use `resume`) |
+| `clear_queue` | Needs a `robot_id`. Cancels every task queued for that robot (pinned to it, not yet assigned), each as `cancel` would, so the plant scheduler counts cleared care as given. Keeps a queued stop (use `resume`) and the assigned task (use `cancel`). Never sent to the robot: queued tasks aren't on it, and if it ever reports one, telemetry sends it `cancel`. The dashboard offers it on FarmNet only; the Supabase bridge and the remote route don't accept it yet |
 | `jog` | Only from `farm/commands/local` and for a known robot; sent straight to it, never queued |
 | `connect_controller` | Same as `jog`: the robot looks for its Bluetooth controller for 10 s |
 
@@ -248,6 +249,7 @@ queue only assigns care to a charged robot.
 
 At startup each `robot_plants` entry is checked (known plant type with a
 schedule, `water_node` a water node, `grow_node` not an elevator or the dock,
-both reachable from the dock); a bad entry is logged and skipped. If
+both reachable from the dock, and with a passive elevator neither route
+riding it up); a bad entry is logged and skipped. If
 `scheduler_interval_ms` or `task_retry_delay_ms` isn't a positive number, the
 scheduler doesn't run at all (logged as an error).

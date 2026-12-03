@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { CommandError, type CommandRecord, type CommandRequest, type FarmDataSource } from "@/lib/farm/data-source";
 import type { Scene } from "@/lib/farm/map/layout";
-import { dijkstra, resolveNode, type NavGraph } from "@/lib/farm/navigation";
-import { describeTask, isStale, statusLabel, type RobotView } from "@/lib/farm/robots";
+import { dijkstra, isPassiveElevator, needsActiveElevator, resolveNode, type NavGraph } from "@/lib/farm/navigation";
+import { describeSchedule, describeTask, isStale, plantLabel, statusLabel, type RobotView } from "@/lib/farm/robots";
 import type {
   ActionAtTarget,
   FarmTopology,
@@ -71,6 +71,7 @@ const COMMAND_LABEL: Record<RobotCommand["command"], string> = {
   connect_controller: "Connect to RC",
   elevator_arrived: "Elevator arrived",
   charge_complete: "Charge complete",
+  clear_queue: "Clear queue",
 };
 
 function readKey() {
@@ -135,6 +136,7 @@ export function ControlPanel({
   const [goImmediate, setGoImmediate] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const [confirmingManual, setConfirmingManual] = useState(false);
   const [manualArmed, setManualArmed] = useState(false);
   const [jogging, setJogging] = useState<JogDirection | null>(null);
@@ -165,6 +167,11 @@ export function ControlPanel({
   const taskText = task ? robot?.taskLabel ?? describeTask(task) : null;
   // a new robot or task needs a fresh confirmation
   useEffect(() => setConfirmingCancel(false), [selectedRobotId, task?.id]);
+  // Only the orchestrator's state says what's queued (FarmNet; remotely it's
+  // missing). A new robot or count needs a fresh confirmation, so the operator
+  // confirms the number they see.
+  const queued = robot?.queuedTasks;
+  useEffect(() => setConfirmingClear(false), [selectedRobotId, queued]);
 
   const refreshRecent = useCallback(async () => {
     try {
@@ -248,7 +255,23 @@ export function ControlPanel({
       : online
         ? `Cancels "${taskText}". The robot drops it right away.`
         : `Cancels "${taskText}". The robot is offline and drops it when it reconnects.`;
-  const canGo = online && Boolean(target) && target?.id !== node?.id && Boolean(action);
+  // A passive elevator (topology passive_elevator) only carries robots down
+  // from its top level: a target the robot would reach by riding it up can't
+  // be sent. Judged from the robot's node, or the dock before its first tag,
+  // as the orchestrator does; it refuses these too.
+  const passiveElevator = isPassiveElevator(topology);
+  const routeFrom = node?.id ?? dockNode?.id;
+  // Out to the target, and back to the dock from it (to charge)
+  const needsRideUp = (n: GraphNode) => {
+    if (!passiveElevator || !routeFrom) return false;
+    const routes = [dijkstra(graph, routeFrom, n.id), dockNode ? dijkstra(graph, n.id, dockNode.id) : null];
+    return routes.some((route) => route && needsActiveElevator(graph, route));
+  };
+  const targetBlocked = target ? needsRideUp(target) : false;
+  const blockedText = target
+    ? `Not possible in this farm's setup: ${target.id} needs the elevator to take the robot up, and it only carries robots down from its top level.`
+    : "";
+  const canGo = online && Boolean(target) && target?.id !== node?.id && Boolean(action) && !targetBlocked;
 
   const sendStop = () =>
     robot &&
@@ -405,8 +428,28 @@ export function ControlPanel({
     );
   };
 
+  // Only the orchestrator acts on it, so it works with the robot offline too
+  const canClear = localMode && queued !== undefined && queued > 0;
+  const clearTitle = !canClear
+    ? "No tasks are queued for this robot."
+    : `Cancels the ${queued === 1 ? "task" : `${queued} tasks`} waiting for this robot. The current task and a pending stop stay. Cleared plant care counts as given, and the plant scheduler still queues what the plant needs next.`;
+
+  const sendClear = () => {
+    if (!robot || !canClear) return;
+    if (!confirmingClear) {
+      setConfirmingClear(true);
+      return;
+    }
+    setConfirmingClear(false);
+    void send({ robot_id: robot.id, command: { command: "clear_queue", priority: "critical", immediate: true } });
+  };
+
   const sendGo = () => {
     if (!robot || !target || !action) return;
+    if (targetBlocked) {
+      setMessage({ tone: "error", text: blockedText });
+      return;
+    }
     if (goImmediate && !confirming) {
       setConfirming(true);
       return;
@@ -499,6 +542,19 @@ export function ControlPanel({
               {robot?.controllerConnected === undefined ? "—" : robot.controllerConnected ? "Connected" : "Not connected"}
             </dd>
           </div>
+          <div className={styles.wide}>
+            <dt>Plant schedule</dt>
+            <dd>
+              {robot?.schedule ? (
+                <>
+                  {plantLabel(robot.schedule)}
+                  {describeSchedule(robot.schedule).map((line) => (
+                    <small key={line} className={styles.factNote}>{line}</small>
+                  ))}
+                </>
+              ) : robot?.schedule === null ? "None" : "—"}
+            </dd>
+          </div>
         </dl>
       </section>
 
@@ -528,7 +584,10 @@ export function ControlPanel({
           </button>
         </span>
         {MANUAL_ELEVATOR && onElevator ? (
-          <span title="Press once the elevator has stopped at the robot's next level and it is safe to drive off. The robot waits on the elevator until then.">
+          <span
+            className={styles.tip}
+            title="Press once the elevator has stopped at the robot's next level and it is safe to drive off. The robot waits on the elevator until then."
+          >
             <button type="button" className={styles.btn} disabled={busy} onClick={sendElevatorArrived}>
               Elevator arrived
             </button>
@@ -570,6 +629,27 @@ export function ControlPanel({
           <button type="button" className={styles.linkBtn} onClick={() => setConfirmingCancel(false)}>
             Keep task
           </button>
+        ) : null}
+        {localMode && queued !== undefined ? (
+          <>
+            <span className={styles.tip} title={clearTitle}>
+              <button
+                type="button"
+                className={`${styles.btn} ${confirmingClear ? styles.confirm : styles.caution}`}
+                disabled={!canClear || busy}
+                onClick={sendClear}
+              >
+                {confirmingClear
+                  ? `Confirm: cancel ${queued === 1 ? "1 queued task" : `${queued} queued tasks`}`
+                  : `Clear queue (${queued})`}
+              </button>
+            </span>
+            {confirmingClear ? (
+              <button type="button" className={styles.linkBtn} onClick={() => setConfirmingClear(false)}>
+                Keep queue
+              </button>
+            ) : null}
+          </>
         ) : null}
       </section>
 
@@ -678,7 +758,7 @@ export function ControlPanel({
               <optgroup key={group.label} label={group.label}>
                 {group.nodes.map((n) => (
                   <option key={n.id} value={n.id}>
-                    {n.id} ({n.type})
+                    {n.id} ({n.type}){needsRideUp(n) ? " · elevator only goes down" : ""}
                   </option>
                 ))}
               </optgroup>
@@ -752,6 +832,11 @@ export function ControlPanel({
           <button type="button" className={styles.linkBtn} onClick={() => setConfirming(false)}>
             Cancel
           </button>
+        ) : null}
+        {targetBlocked ? (
+          <p className={`${styles.message} ${styles.messageError}`} role="status">
+            {blockedText}
+          </p>
         ) : null}
       </section>
 

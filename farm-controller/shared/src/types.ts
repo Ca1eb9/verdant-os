@@ -133,7 +133,12 @@ export interface RobotCommand {
      * The elevator has reached the level the robot rides to: drive off it. Only
      * acted on by a robot built with MANUAL_ELEVATOR (farm network only, like jog).
      */
-    | "elevator_arrived";
+    | "elevator_arrived"
+    /**
+     * Orchestrator only, never sent to a robot: cancel the tasks queued for
+     * robot_id (not yet assigned), except a queued stop
+     */
+    | "clear_queue";
   task_id?: string;
   path?: string[];
   target_node?: string;
@@ -274,7 +279,31 @@ export interface RobotStateUpdate {
   /** Task the orchestrator has assigned to this robot */
   task: Pick<FarmTask, "task_id" | "type" | "target_node" | "status"> | null;
   expected_path: string[];
+  /**
+   * Tasks queued for this robot that clear_queue would cancel (a queued stop
+   * isn't counted). Missing from an orchestrator that doesn't report it.
+   */
+  queued_tasks?: number;
+  /**
+   * The plant this robot carries and its care schedule (robot_plants), or
+   * null when the plant scheduler has none for it. Missing from an
+   * orchestrator that doesn't report it.
+   */
+  plant?: RobotPlantSchedule | null;
   timestamp: number;
+}
+
+/** A robot's plant and the schedule the plant scheduler cares for it on (RobotPlant + PlantSchedule) */
+export interface RobotPlantSchedule {
+  plant_type: PlantType;
+  water_node: string;
+  grow_node: string;
+  /** Water this often, for this long */
+  water_interval_ms: number;
+  water_duration_ms: number;
+  /** This much light in every light_interval_ms */
+  light_interval_ms: number;
+  light_duration_ms: number;
 }
 
 /////////////
@@ -346,6 +375,13 @@ export interface FarmTopology {
   name: string;
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /**
+   * true: the elevator is passive. It rests on its top level and only carries
+   * a robot down, returning up once it gets off, so no task may route through
+   * it any other way. Missing or false: it goes both ways. Any other value
+   * counts as passive.
+   */
+  passive_elevator?: boolean;
 }
 
 export interface PlantRecord {

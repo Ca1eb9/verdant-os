@@ -1,6 +1,7 @@
 {
   "version": "1.0.0",
   "name": "Capstone Farm v1",
+  "passive_elevator": true,
   "nodes": [
     { "id": "dock-1",    "tag_id": "0x8B802E54", "x": 0, "y": 0, "z": 0, "type": "dock" },
     { "id": "cp-01",   "tag_id": "0x44274146", "x": 1, "y": 0, "z": 0, "type": "checkpoint" },

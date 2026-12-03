@@ -2,9 +2,10 @@ import type { NavGraph } from "@/lib/farm/navigation";
 import { resolveNode } from "@/lib/farm/navigation";
 import type { RobotDraw } from "@/lib/farm/map/renderer";
 import type {
-  GraphNode, GrowthStage, Heading, PlantRecord, RobotStateUpdate, RobotStatus, RobotTelemetry, TaskType,
+  GraphNode, GrowthStage, Heading, PlantRecord, RobotPlantSchedule, RobotStateUpdate, RobotStatus, RobotTelemetry,
+  TaskType,
 } from "@/lib/farm/types";
-import { isNum } from "@/lib/farm/validate";
+import { isNum, isPlantSchedule } from "@/lib/farm/validate";
 
 /** The orchestrator's assigned task, from farm/robot/{id}/state */
 export interface RobotTask {
@@ -34,6 +35,10 @@ export interface RobotView {
   humidityPct?: number;
   /** Its Bluetooth controller is connected (FarmNet telemetry); missing when the robot doesn't say */
   controllerConnected?: boolean;
+  /** Tasks queued for it that Clear queue would cancel; missing when the orchestrator doesn't say (remotely, or an older one) */
+  queuedTasks?: number;
+  /** Its plant schedule, null when it has none; missing when the orchestrator doesn't say */
+  schedule?: RobotPlantSchedule | null;
 }
 
 /** What a data source knows of one robot */
@@ -66,6 +71,10 @@ export function toRobotView(id: string, e: RobotEntry): RobotView {
     temperatureC: optNum(t?.temperature_c),
     humidityPct: optNum(t?.humidity_pct),
     controllerConnected: typeof t?.controller_connected === "boolean" ? t.controller_connected : undefined,
+    queuedTasks: isNum(s?.queued_tasks) && Number.isInteger(s.queued_tasks) && s.queued_tasks >= 0
+      ? s.queued_tasks
+      : undefined,
+    schedule: s?.plant === null ? null : isPlantSchedule(s?.plant) ? s.plant : undefined,
   };
 }
 
@@ -106,6 +115,26 @@ export function describeTask(task: RobotTask) {
   const action = TASK_ACTION[task.type];
   const target = task.targetNode ?? "target";
   return action ? `${action} at ${target}` : `Go to ${target}`;
+}
+
+/** A duration for the schedule, e.g. "15 min", "4 h", "1.5 h" */
+function formatSpan(ms: number) {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${Math.max(minutes, 1)} min`;
+  return `${Math.round((minutes / 60) * 10) / 10} h`;
+}
+
+/** The plant's name, e.g. "Basil" */
+export function plantLabel(schedule: RobotPlantSchedule) {
+  return schedule.plant_type.charAt(0).toUpperCase() + schedule.plant_type.slice(1);
+}
+
+/** Its care, e.g. ["Water 15 min every 4 h at water-01", "16 h of light every 24 h at cp-02"] */
+export function describeSchedule(schedule: RobotPlantSchedule) {
+  return [
+    `Water ${formatSpan(schedule.water_duration_ms)} every ${formatSpan(schedule.water_interval_ms)} at ${schedule.water_node}`,
+    `${formatSpan(schedule.light_duration_ms)} of light every ${formatSpan(schedule.light_interval_ms)} at ${schedule.grow_node}`,
+  ];
 }
 
 export function statusLabel(status: RobotStatus) {

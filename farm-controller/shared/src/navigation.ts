@@ -79,6 +79,39 @@ export function buildGraph(topology: FarmTopology): NavGraph {
   return { nodes, adjacency };
 }
 
+/** The elevator is passive (topology passive_elevator): anything but missing or false counts, the safe reading */
+export function isPassiveElevator(topology: FarmTopology): boolean {
+  return topology.passive_elevator !== undefined && topology.passive_elevator !== false;
+}
+
+/**
+ * The route rides the elevator in a way a passive one can't, which rests on
+ * the top level of its shaft and only carries a robot down. Each step between
+ * two elevator nodes is judged on its own: up is refused; level is a transfer
+ * between shafts, not a ride; down must start at the top of its shaft, or
+ * carry on a descent in the same shaft. So riding up, and boarding on a lower
+ * level, are refused. Starting or ending on one elevator tag isn't a ride.
+ */
+export function needsActiveElevator(graph: NavGraph, path: readonly string[]): boolean {
+  const elevatorAt = (i: number) => {
+    const node = graph.nodes.get(path[i] ?? "");
+    return node?.type === "elevator" ? node : undefined;
+  };
+  const sameShaft = (a: GraphNode, b: GraphNode) => a.x === b.x && a.y === b.y;
+  const top = (n: GraphNode) =>
+    Math.max(...[...graph.nodes.values()].filter((m) => m.type === "elevator" && sameShaft(m, n)).map((m) => m.z));
+  for (let i = 1; i < path.length; i++) {
+    const from = elevatorAt(i - 1);
+    const to = elevatorAt(i);
+    if (!from || !to || to.z === from.z) continue;
+    if (to.z > from.z) return true;
+    const before = elevatorAt(i - 2);
+    const descending = before !== undefined && before.z > from.z && sameShaft(before, from);
+    if (!descending && from.z !== top(from)) return true;
+  }
+  return false;
+}
+
 /** Find the node that corresponds to a given RFID tag */
 export function nodeByTag(graph: NavGraph, tagId: string): GraphNode | undefined {
   for (const node of graph.nodes.values()) {

@@ -49,6 +49,16 @@
   overflow-wrap: anywhere;
 }
 
+.facts .wide {
+  grid-column: 1 / -1;
+}
+
+.factNote {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .pill {
   display: inline-flex;
   align-items: center;

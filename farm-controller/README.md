@@ -226,8 +226,26 @@ npm run orch
   `[FATAL] Bad orchestrator config`, and an unknown key only warns.
 - It publishes `topology.json` (retained) to `farm/system/topology` at startup,
   for the dashboard's map.
+- **Passive elevator:** `"passive_elevator": true` in `topology.json`
+  (missing or `false`: it goes both ways; anything else counts as passive).
+  The elevator rests on its top level and only carries a robot down,
+  returning up once it gets off. A route may then only ride it by boarding at
+  the top and going down; crossing between shafts on one level isn't a ride.
+  The orchestrator refuses a navigate whose route rides it up or boards on a
+  lower level, or whose target the robot couldn't get back to the dock from
+  (a middle level). It judges from the robot's node, or from the dock before
+  its first tag or for a navigate with no `robot_id`. It fails a queued task
+  with a warning if the robot has moved so its route would ride wrongly, and
+  skips a `robot_plants` entry that needs it either way. Riding down, e.g. to
+  the dock, is fine. The dashboard reads the same key from the topology and
+  won't send those targets. The robot isn't involved: it only drives routes
+  it's given. A change needs an orchestrator restart.
 - The plant scheduler queues water and grow tasks for each robot in
   `robot_plants` ([state machine](orchestrator/docs/state-machine.md#6-plant-scheduler), section 6).
+- Each robot's retained state (`farm/robot/{id}/state`) also carries
+  `queued_tasks`, how many queued tasks `clear_queue` would cancel, and
+  `plant`, its plant schedule (`null` without one), for the dashboard. The
+  Supabase bridge doesn't mirror these two yet.
 - Queued, assigned and finished tasks, and each robot's open lost, error and
   unknown-node alerts, are saved to `farm-controller/orchestrator-state.json`
   (gitignored) and restored on restart. "Robot recovered" resolves an open
