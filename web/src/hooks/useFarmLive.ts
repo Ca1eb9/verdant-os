@@ -10,19 +10,16 @@ import type { FarmTopology } from "@/lib/farm/types";
 
 const CLOCK_MS = 5_000;
 
-/** Farm layout + live robot list from the active FarmDataSource */
-export function useFarmLive() {
+/** Farm layout from the active FarmDataSource, for what only needs the map (e.g. naming nodes) */
+export function useFarmTopology() {
   const [source, setSource] = useState(getFarmDataSource);
   const [topology, setTopology] = useState<FarmTopology>(DEFAULT_TOPOLOGY);
-  const [robots, setRobots] = useState<RobotView[]>([]);
-  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => onFarmDataSourceChange(() => setSource(getFarmDataSource())), []);
 
   useEffect(() => {
-    // a new source is another farm (or none): drop the last one's layout and robots
+    // a new source is another farm (or none): drop the last one's layout
     setTopology(DEFAULT_TOPOLOGY);
-    setRobots([]);
     let cancelled = false;
     source
       .getTopology()
@@ -35,7 +32,21 @@ export function useFarmLive() {
     };
   }, [source]);
 
-  useEffect(() => source.subscribeRobots((next) => setRobots([...next].sort((a, b) => a.id.localeCompare(b.id)))), [source]);
+  const graph = useMemo(() => buildGraph(topology), [topology]);
+  return { source, topology, graph };
+}
+
+/** Farm layout + live robot list from the active FarmDataSource */
+export function useFarmLive() {
+  const { source, topology, graph } = useFarmTopology();
+  const [robots, setRobots] = useState<RobotView[]>([]);
+  const [now, setNow] = useState(() => Date.now());
+
+  // a new source is another farm (or none): drop the last one's robots
+  useEffect(() => {
+    setRobots([]);
+    return source.subscribeRobots((next) => setRobots([...next].sort((a, b) => a.id.localeCompare(b.id))));
+  }, [source]);
 
   // re-evaluate "stale" robots without waiting for a new message
   useEffect(() => {
@@ -43,7 +54,6 @@ export function useFarmLive() {
     return () => window.clearInterval(id);
   }, []);
 
-  const graph = useMemo(() => buildGraph(topology), [topology]);
   const scene = useMemo(() => topologyToScene(topology), [topology]);
 
   return {

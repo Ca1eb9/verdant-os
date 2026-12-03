@@ -7,6 +7,7 @@ import { FarmRenderer, levelLightText, type RendererOptions, type RouteDraw } fr
 import type { Scene } from "@/lib/farm/map/layout";
 import { resolveNode, type NavGraph } from "@/lib/farm/navigation";
 import { toRobotDraw, type RobotView } from "@/lib/farm/robots";
+import { nodeName } from "@/lib/format";
 import styles from "@/components/farm/FarmMap.module.css";
 
 const ACCENT = "#D9722E";
@@ -179,7 +180,7 @@ export function FarmMap({
               <strong>{selected.id}</strong>
               <span>
                 {selectedNode
-                  ? `${selectedNode.id} (${selectedAisle ? `Aisle ${selectedAisle}, ` : ""}L${selectedNode.z + 1})`
+                  ? `${nodeName(selectedNode.id, graph)}${selectedAisle ? ` · Aisle ${selectedAisle}` : ""}`
                   : "Position unknown"}
               </span>
               <span>{selectedDraw?.action}</span>

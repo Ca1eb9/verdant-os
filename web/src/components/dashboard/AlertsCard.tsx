@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { usePreferences } from "@/components/preferences/PreferencesProvider";
 import { listAlerts, useFarmAlerts } from "@/hooks/useFarmAlerts";
+import { useFarmTopology } from "@/hooks/useFarmLive";
 import { withNodeNames } from "@/lib/format";
 import styles from "@/components/dashboard/DashboardView.module.css";
 
@@ -24,6 +25,7 @@ interface AlertRow {
 export function AlertsCard() {
   const { fmt } = usePreferences();
   const farmAlerts = useFarmAlerts();
+  const { graph } = useFarmTopology();
 
   const rows = useMemo<AlertRow[]>(
     () =>
@@ -32,12 +34,12 @@ export function AlertsCard() {
         .slice(0, SHOWN_ALERTS)
         .map(({ alert }) => ({
           key: alert.alert_id,
-          title: withNodeNames(alert.message),
+          title: withNodeNames(alert.message, graph),
           severity: alert.severity,
           source: alert.source,
           at: alert.timestamp,
         })),
-    [farmAlerts],
+    [farmAlerts, graph],
   );
 
   return (

@@ -879,7 +879,7 @@ export class FarmRenderer {
       const ox = slot.x + (W - slot.slotW) / 2;
       const g = this.mk("g", { "data-node": slot.nodeId, class: pickable ? "fw-slot" : "", style: pickable ? "cursor:pointer" : "" }, layer);
       const title = this.mk("title", {}, g);
-      title.textContent = nodeName(slot.nodeId);
+      title.textContent = nodeName(slot.nodeId, input.graph);
 
       if (slot.type !== "elevator") {
         // occupied slots keep an invisible outline that still lights up on hover

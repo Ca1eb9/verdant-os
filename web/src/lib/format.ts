@@ -1,3 +1,6 @@
+import type { NavGraph } from "@/lib/farm/navigation";
+import type { GraphNode, NodeType } from "@/lib/farm/types";
+
 export function formatMetric(value: number, unit: string, precision = 1) {
   return `${new Intl.NumberFormat("en-US", {
     minimumFractionDigits: precision,
@@ -13,29 +16,45 @@ export function levelName(level: number) {
   return `Level ${level + 1}`;
 }
 
-const NODE_TYPE_NAMES: Record<string, string> = { cp: "CP", water: "Water", elev: "Elevator", dock: "Dock" };
+const NODE_TYPE_NAMES: Record<NodeType, string> = { checkpoint: "CP", water: "Water", elevator: "Elevator", dock: "Dock" };
+
+/** A node's number in its id, as the topology names them (levels from 0), or null for an id named otherwise */
+function nodeNumber(node: GraphNode) {
+  const pattern = {
+    checkpoint: `^cp-${node.z}([1-9]\\d*)$`,
+    water: `^water-${node.z}([1-9]\\d*)$`,
+    elevator: `^elev-([1-9]\\d*)-L${node.z}$`,
+    dock: "^dock-([1-9]\\d*)$",
+  }[node.type];
+  const m = pattern ? new RegExp(pattern).exec(node.id) : null;
+  return m ? Number(m[1]) : null;
+}
 
 /**
  * A node by name for the operator: "cp-01" is "CP-1-L1", "water-12"
- * "Water-2-L2", "elev-1-L1" "Elevator-1-L2", "dock-1" "Dock-1". The topology's
- * ids give the level as the first digit (cp, water) or the L suffix
- * (elevators), counted from 0; names count from 1, as levelName() does. Only
- * what's shown changes: the wire and the topology keep the ids. An id that
- * isn't named this way is shown as it is.
+ * "Water-2-L2", "elev-1-L1" "Elevator-1-L2", "dock-1" "Dock-1". The level is
+ * the farm map's (z), counted from 1 like levelName(). An id the topology
+ * names some other way keeps it, with its type and level ("cp-a01 (CP, L1)"),
+ * and one that isn't in the map is shown as it is. Only what's shown changes:
+ * the wire and the topology keep the ids.
  */
-export function nodeName(id: string) {
-  let m = /^(cp|water)-(\d)(\d+)$/.exec(id);
-  if (m) return `${NODE_TYPE_NAMES[m[1]]}-${Number(m[3])}-L${Number(m[2]) + 1}`;
-  m = /^elev-(\d+)-L(\d+)$/.exec(id);
-  if (m) return `Elevator-${Number(m[1])}-L${Number(m[2]) + 1}`;
-  m = /^dock-(\d+)$/.exec(id);
-  if (m) return `Dock-${Number(m[1])}`;
-  return id;
+export function nodeName(id: string, graph: NavGraph) {
+  const node = graph.nodes.get(id);
+  if (!node) return id;
+  const type = NODE_TYPE_NAMES[node.type] ?? node.type;
+  const level = node.type === "dock" ? "" : `L${node.z + 1}`;
+  const n = nodeNumber(node);
+  if (n !== null) return level ? `${type}-${n}-${level}` : `${type}-${n}`;
+  return level ? `${id} (${type}, ${level})` : `${id} (${type})`;
 }
 
-/** Text from the farm (an alert, a robot's error) with its node ids named (nodeName) */
-export function withNodeNames(text: string) {
-  return text.replace(/\b(?:cp|water|elev|dock)-[0-9A-Za-z-]*[0-9A-Za-z]\b/g, nodeName);
+/**
+ * Text from the farm (an alert, a command's error) with the map's node ids
+ * named (nodeName). Ids that aren't in the map stay as they are, so an
+ * unknown node's alert still shows the id to look for.
+ */
+export function withNodeNames(text: string, graph: NavGraph) {
+  return text.replace(/\w(?:[\w-]*\w)?/g, (word) => (graph.nodes.has(word) ? nodeName(word, graph) : word));
 }
 
 export function average(values: number[]) {

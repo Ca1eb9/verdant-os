@@ -40,12 +40,12 @@ export function RobotsCard() {
                   </span>
                 </div>
                 <span className={styles.metricLabel}>
-                  {node ? nodeName(node.id) : "Position unknown"} · Battery {Math.round(robot.batteryPct)}%
+                  {node ? nodeName(node.id, graph) : "Position unknown"} · Battery {Math.round(robot.batteryPct)}%
                 </span>
                 {air && <span className={styles.metricLabel}>Air {air}</span>}
                 {/* Missing when the orchestrator doesn't say (remotely, or an older one): show nothing */}
                 {robot.schedule ? (
-                  <span className={styles.schedule} title={describeSchedule(robot.schedule).join("\n")}>
+                  <span className={styles.schedule} title={describeSchedule(robot.schedule, graph).join("\n")}>
                     <span className={styles.scheduleDot} aria-hidden="true" />
                     {plantLabel(robot.schedule)} schedule
                   </span>

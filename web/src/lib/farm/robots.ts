@@ -110,11 +110,11 @@ const TASK_ACTION: Partial<Record<TaskType, string>> = {
 };
 
 /** Short description of a task, e.g. "Water at Water-1-L1" */
-export function describeTask(task: RobotTask) {
+export function describeTask(task: RobotTask, graph: NavGraph) {
   if (task.type === "stop") return "Stop";
   if (task.type === "return_to_dock") return "Return to dock";
   const action = TASK_ACTION[task.type];
-  const target = task.targetNode ? nodeName(task.targetNode) : "target";
+  const target = task.targetNode ? nodeName(task.targetNode, graph) : "target";
   return action ? `${action} at ${target}` : `Go to ${target}`;
 }
 
@@ -131,10 +131,10 @@ export function plantLabel(schedule: RobotPlantSchedule) {
 }
 
 /** Its care, e.g. ["Water 15 min every 4 h at Water-1-L1", "16 h of light every 24 h at CP-2-L1"] */
-export function describeSchedule(schedule: RobotPlantSchedule) {
+export function describeSchedule(schedule: RobotPlantSchedule, graph: NavGraph) {
   return [
-    `Water ${formatSpan(schedule.water_duration_ms)} every ${formatSpan(schedule.water_interval_ms)} at ${nodeName(schedule.water_node)}`,
-    `${formatSpan(schedule.light_duration_ms)} of light every ${formatSpan(schedule.light_interval_ms)} at ${nodeName(schedule.grow_node)}`,
+    `Water ${formatSpan(schedule.water_duration_ms)} every ${formatSpan(schedule.water_interval_ms)} at ${nodeName(schedule.water_node, graph)}`,
+    `${formatSpan(schedule.light_duration_ms)} of light every ${formatSpan(schedule.light_interval_ms)} at ${nodeName(schedule.grow_node, graph)}`,
   ];
 }
 
