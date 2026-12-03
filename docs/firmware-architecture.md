@@ -436,7 +436,7 @@ purpose, so a stopped robot stays stopped and only the motor cutoff applies.
   continue. The timeout is halved toward an end of the track (a tag with no
   node beyond it that way, or just before an elevator that is), where there
   may be no track for the full run. With `END_WALL_ASSIST` on, the dock or
-  elevator wall read where it should be from its tag stands in for that tag.
+  end-of-track elevator wall read where it should be from its tag stands in for that tag.
 - **Target passed twice:** a tag off the path re-plans the trip (past a missed
   target, it drives back to it). A second re-plan in one trip, the target
   missed on the way back too, faults the same way (`missed tag: passed

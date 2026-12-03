@@ -128,7 +128,7 @@ otherwise, until the next tag.
 - After the elevator tag it creeps onto the platform until the end wall is `ELEVATOR_STOP_CM` away, lowering that side's stop distance (`Motion::stop_cm()`, written to `g_obstacle_*_stop_cm` for the sensor task) so the obstacle flag doesn't stop it at `OBSTACLE_STOP_CM`.
 - `start_docking` backs onto the dock at `DOCK_SPEED` until the charge contact brakes it. The rear sensor is ignored while docking (`stop_cm()` is NAN: no flag, not even a dead sensor's), as it can't measure as close as the charging pins.
 - Each elevator and dock tag must be read while the wall is still beyond `OBSTACLE_STOP_CM`.
-- `END_WALL_ASSIST` (off by default; only with the dock and elevator in place): driving toward the dock or an elevator tag, the sensor ahead reading the end wall within `END_WALL_TOLERANCE_CM` of where it is from that tag (`DOCK_TAG_WALL_CM`, `ELEVATOR_TAG_WALL_CM`), then closer with no tag read, counts as that tag (`Motion::take_wall_tag()`), so it docks or boards as usual. Only a wall seen coming through that window counts, not something that turns up close. With no wall there, a missed tag stops it as usual. Logged at boot when on.
+- `END_WALL_ASSIST` (off by default; only with the dock and elevator in place): driving toward the dock or an elevator tag at an end of the track, the sensor ahead reading the end wall within `END_WALL_TOLERANCE_CM` of where it is from that tag (`DOCK_TAG_WALL_CM`, `ELEVATOR_TAG_WALL_CM`), then closer with no tag read, counts as that tag (`Motion::take_wall_tag()`), so it docks or boards as usual. Only a wall seen coming through that window counts, not something that turns up close. With no wall there, a missed tag stops it as usual. Logged at boot when on.
 
 ### Faults
 

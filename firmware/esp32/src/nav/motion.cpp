@@ -21,14 +21,20 @@ NodeIndex beyond(NodeIndex n, Heading way) {
   return NO_NODE;
 }
 
+// The node past `to`, driving to it from `from` (NO_NODE: `to` is at an end
+// of the track, or it's no level edge).
+NodeIndex past(NodeIndex from, NodeIndex to) {
+  Heading way;
+  if (!compute_heading(from, to, way)) return NO_NODE;
+  return beyond(to, way);
+}
+
 // Driving from `from` to `to`, is `to` at an end of the track, or just before
 // an elevator that is (only the elevator's bay past it)?
 bool toward_track_end(NodeIndex from, NodeIndex to) {
-  Heading way;
-  if (!compute_heading(from, to, way)) return false;
-  NodeIndex next = beyond(to, way);
+  NodeIndex next = past(from, to);
   if (next == NO_NODE) return true;
-  return GRAPH_NODES[next].type == NodeType::Elevator && beyond(next, way) == NO_NODE;
+  return GRAPH_NODES[next].type == NodeType::Elevator && past(to, next) == NO_NODE;
 }
 
 }  // namespace
@@ -56,7 +62,9 @@ void Motion::follow_edge(NodeIndex from, NodeIndex to, EdgeDrive drive, uint32_t
       start_driving(Phase::Driving, drive == EdgeDrive::Backward, CRUISE_SPEED, now);
       missed_tag_ms_ = toward_track_end(from, to) ? MISSED_TAG_END_TIMEOUT_MS : MISSED_TAG_TIMEOUT_MS;
       NodeType type = GRAPH_NODES[to].type;
-      if (end_wall_assist_ && (type == NodeType::Dock || type == NodeType::Elevator)) {
+      // Only at an end of the track: an elevator further along has no wall ahead.
+      if (end_wall_assist_ && (type == NodeType::Dock || type == NodeType::Elevator) &&
+          past(from, to) == NO_NODE) {
         wall_tag_ = to;
         wall_cm_ = type == NodeType::Dock ? DOCK_TAG_WALL_CM : ELEVATOR_TAG_WALL_CM;
       }

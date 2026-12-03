@@ -274,18 +274,25 @@ static void test_track_ends() {
 
   // Toward an end of the track, or just before an elevator at one: a missed
   // tag stops it after MISSED_TAG_END_TIMEOUT_MS.
-  const char* ends[][2] = {{"water-11", "water-12"}, {"cp-01", "dock-1"}, {"water-01", "cp-02"},
-                           {"water-11", "cp-11"}, {"cp-11", "elev-1-L1"}, {"cp-02", "elev-1-L0"}};
+  // Each the way the robot drives it: backward toward the dock's end (west).
+  const EdgeDrive B = EdgeDrive::Backward, F = EdgeDrive::Forward;
+  struct Leg {
+    const char* from;
+    const char* to;
+    EdgeDrive drive;
+  };
+  const Leg ends[] = {{"water-11", "water-12", B}, {"cp-01", "dock-1", B}, {"water-01", "cp-02", F},
+                      {"water-11", "cp-11", F},    {"cp-11", "elev-1-L1", F}, {"cp-02", "elev-1-L0", F}};
   for (auto& e : ends) {
-    m.follow_edge(N(e[0]), N(e[1]), EdgeDrive::Forward, now);
+    m.follow_edge(N(e.from), N(e.to), e.drive, now);
     CHECK(m.check(now += MISSED_TAG_END_TIMEOUT_MS - 1, open_road(), false) == nullptr);
     CHECK(same(m.check(now += 1, open_road(), false), "missed tag"));
   }
   // Anywhere else, MISSED_TAG_TIMEOUT_MS: the next node along isn't an end.
-  const char* inner[][2] = {{"water-01", "cp-01"}, {"dock-1", "cp-01"}, {"cp-11", "water-11"},
-                            {"elev-1-L1", "cp-11"}, {"water-12", "water-11"}};
+  const Leg inner[] = {{"water-01", "cp-01", B}, {"dock-1", "cp-01", F}, {"cp-11", "water-11", B},
+                       {"elev-1-L1", "cp-11", B}, {"water-12", "water-11", F}};
   for (auto& e : inner) {
-    m.follow_edge(N(e[0]), N(e[1]), EdgeDrive::Forward, now);
+    m.follow_edge(N(e.from), N(e.to), e.drive, now);
     CHECK(m.check(now += MISSED_TAG_TIMEOUT_MS - 1, open_road(), false) == nullptr);
     CHECK(same(m.check(now += 1, open_road(), false), "missed tag"));
   }
