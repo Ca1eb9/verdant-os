@@ -141,6 +141,12 @@ void NavCore::on_tag(NodeIndex node, uint32_t now) {
       status_ = RobotStatus::Idle;
       break;
     case RobotStatus::Error:
+      // Passed its target twice: another tag read (often the one it stopped
+      // on, read again) would only send it back past it. An operator clears it.
+      if (passed_twice_) {
+        out_.note("ignored: passed the target twice, waiting for an operator");
+        break;
+      }
       emit(RobotEventType::Recovery, "known tag read");
       continue_from(error_from_, now);
       break;
@@ -163,6 +169,7 @@ void NavCore::on_tag(NodeIndex node, uint32_t now) {
         char details[EVENT_DETAILS_LEN];
         snprintf(details, sizeof(details), "missed tag: passed %s again", GRAPH_NODES[goal].id);
         fault(details);
+        passed_twice_ = true;
         return;
       }
       Plan plan = set_path(goal);
@@ -366,6 +373,7 @@ void NavCore::fault(const char* details) {
     return;
   }
   error_from_ = status_;
+  passed_twice_ = false;
   emit(RobotEventType::Error, details);
   out_.halt();
   status_ = RobotStatus::Error;
@@ -440,6 +448,7 @@ void NavCore::navigate(const Command& cmd, uint32_t now) {
   memcpy(ctx_.path, path, len * sizeof(NodeIndex));
   ctx_.path_len = len;
   ctx_.path_index = 0;
+  trip_replans_ = 0;
   status_ = RobotStatus::EnRoute;
   follow_path(now);
 }

@@ -204,6 +204,7 @@ class NavCore {
   bool elevator_exit_backward_ = false;
   TaskContext ctx_ = {};
   uint8_t trip_replans_ = 0;  // since the trip began (TRIP_REPLANS_MAX)
+  bool passed_twice_ = false;  // the error is that: no recovery on a tag read
 
   float battery_pct_ = NAN;
   uint32_t charges_completed_ = 0;

@@ -440,7 +440,10 @@ purpose, so a stopped robot stays stopped and only the motor cutoff applies.
 - **Target passed twice:** a tag off the path re-plans the trip (past a missed
   target, it drives back to it). A second re-plan in one trip, the target
   missed on the way back too, faults the same way (`missed tag: passed
-  <node> again`) rather than drive back and forth past it.
+  <node> again`) rather than drive back and forth past it. A tag read
+  doesn't recover this one (it would only send the robot back past the
+  target): `navigate`, `return_to_dock` or manual control does. Each
+  `navigate` starts a new trip.
 - **Approach not finished:** the elevator or dock end wall isn't reached
   within a timeout, or the distance sensor it creeps in on isn't working
   (`rear distance sensor not working`). The robot faults the same way.

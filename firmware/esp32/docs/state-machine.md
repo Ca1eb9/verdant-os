@@ -79,7 +79,7 @@ stateDiagram-v2
 
     OnTask --> error : missed tag or fault [error] - task kept
     DockTrip --> error : fault [error], e.g. no charge contact<br/>at the dock (can't charge)
-    error --> OnTask : known tag read [recovery] - re-plan the task
+    error --> OnTask : known tag read [recovery] - re-plan the task<br/>(not after passing the target twice)
     error --> idle : known tag read [recovery] - no task
     error --> OnTask : navigate [recovery]
     error --> DockTrip : return_to_dock [recovery]

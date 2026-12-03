@@ -490,13 +490,52 @@ static void test_target_passed_twice() {
   CHECK(r.emitted({RobotEventType::Error}) && r.last_event().task_id == "t1");
   CHECK(r.status() == RobotStatus::Error && r.task() == "t1" && r.last_motion() == "halt");
 
-  // A known tag recovers it: a new trip, so one more re-plan is allowed.
+  // A tag read doesn't recover it: the one it stopped on read again, or the
+  // next, would only send it back past the target.
+  r.clear();
   r.tag("cp-01");
-  CHECK(r.status() == RobotStatus::EnRoute && r.last_motion() == "edge cp-01>water-01");
+  r.tag("dock-1");
+  CHECK(!r.emitted({RobotEventType::Recovery}) && r.status() == RobotStatus::Error);
+  CHECK(r.task() == "t1" && r.last_motion().empty());
+  // Nor a stop and resume: back to error.
+  r.command(make(CommandType::Stop));
+  r.command(make(CommandType::Resume));
+  CHECK(r.status() == RobotStatus::Error);
+  r.tag("dock-1");
+  CHECK(r.status() == RobotStatus::Error);
+
+  // An operator's navigate does: a new trip, so one more re-plan is allowed.
+  r.clear();
+  r.command(navigate("t2", "water-01", TargetAction::Water, 10));
+  CHECK(r.emitted({RobotEventType::Recovery}) && r.status() == RobotStatus::EnRoute);
+  r.tag("cp-01");
   r.tag("cp-02");
   CHECK(r.status() == RobotStatus::EnRoute && r.last_motion() == "edge cp-02>water-01");
   r.tag("water-01");
   CHECK(r.status() == RobotStatus::Working);
+
+  // Each navigate is a new trip: a target missed once in each isn't twice.
+  Rig n;
+  n.boot_at("dock-1");
+  n.command(navigate("t1", "water-01", TargetAction::Water, 0));
+  n.drive({"cp-01", "cp-02", "water-01"});
+  CHECK(n.status() == RobotStatus::Idle && n.last_completed() == "t1");
+  n.command(navigate("t2", "cp-01", TargetAction::Water, 0));
+  n.tag("dock-1");
+  CHECK(n.status() == RobotStatus::EnRoute && n.last_motion() == "edge dock-1>cp-01");
+  n.tag("cp-01");
+  CHECK(n.status() == RobotStatus::Idle && n.last_completed() == "t2");
+
+  // Another fault (a missed tag between tags) still recovers on a tag read.
+  n.command(navigate("t3", "cp-02", TargetAction::Water, 0));
+  n.tag("water-01");
+  n.tag("cp-02");
+  n.command(navigate("t4", "water-01", TargetAction::Water, 10));
+  n.core.fault("missed tag");
+  n.clear();
+  n.tag("water-01");
+  CHECK(!n.events.empty() && n.events.front().type == RobotEventType::Recovery);
+  CHECK(n.status() == RobotStatus::Working);
 }
 
 static void test_drive_direction() {
