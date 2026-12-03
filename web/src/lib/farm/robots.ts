@@ -6,6 +6,7 @@ import type {
   TaskType,
 } from "@/lib/farm/types";
 import { isNum, isPlantSchedule } from "@/lib/farm/validate";
+import { nodeName } from "@/lib/format";
 
 /** The orchestrator's assigned task, from farm/robot/{id}/state */
 export interface RobotTask {
@@ -108,12 +109,12 @@ const TASK_ACTION: Partial<Record<TaskType, string>> = {
   harvest: "Harvest",
 };
 
-/** Short description of a task, e.g. "Water at water-01" */
+/** Short description of a task, e.g. "Water at Water-1-L1" */
 export function describeTask(task: RobotTask) {
   if (task.type === "stop") return "Stop";
   if (task.type === "return_to_dock") return "Return to dock";
   const action = TASK_ACTION[task.type];
-  const target = task.targetNode ?? "target";
+  const target = task.targetNode ? nodeName(task.targetNode) : "target";
   return action ? `${action} at ${target}` : `Go to ${target}`;
 }
 
@@ -129,11 +130,11 @@ export function plantLabel(schedule: RobotPlantSchedule) {
   return schedule.plant_type.charAt(0).toUpperCase() + schedule.plant_type.slice(1);
 }
 
-/** Its care, e.g. ["Water 15 min every 4 h at water-01", "16 h of light every 24 h at cp-02"] */
+/** Its care, e.g. ["Water 15 min every 4 h at Water-1-L1", "16 h of light every 24 h at CP-2-L1"] */
 export function describeSchedule(schedule: RobotPlantSchedule) {
   return [
-    `Water ${formatSpan(schedule.water_duration_ms)} every ${formatSpan(schedule.water_interval_ms)} at ${schedule.water_node}`,
-    `${formatSpan(schedule.light_duration_ms)} of light every ${formatSpan(schedule.light_interval_ms)} at ${schedule.grow_node}`,
+    `Water ${formatSpan(schedule.water_duration_ms)} every ${formatSpan(schedule.water_interval_ms)} at ${nodeName(schedule.water_node)}`,
+    `${formatSpan(schedule.light_duration_ms)} of light every ${formatSpan(schedule.light_interval_ms)} at ${nodeName(schedule.grow_node)}`,
   ];
 }
 

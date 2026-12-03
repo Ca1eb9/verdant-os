@@ -25,6 +25,7 @@ import type {
 } from "@/lib/farm/types";
 import { useSignInRequired } from "@/components/auth/SignInContext";
 import { usePreferences } from "@/components/preferences/PreferencesProvider";
+import { nodeName, withNodeNames } from "@/lib/format";
 import styles from "@/components/farm/ControlPanel.module.css";
 
 const KEY_STORAGE = "verdantos:operator-key";
@@ -250,14 +251,14 @@ export function ControlPanel({
       setMessage({
         tone: "ok",
         text: target
-          ? `Sent ${robot.id} to ${target}.`
+          ? `Sent ${robot.id} to ${nodeName(target)}.`
           : `${COMMAND_LABEL[request.command.command]} sent to ${robot.id}.`,
         at,
       });
       after?.();
       void refreshRecent();
     } catch (err) {
-      const text = err instanceof Error ? err.message : "Could not send the command.";
+      const text = err instanceof Error ? withNodeNames(err.message) : "Could not send the command.";
       if (usesKey && err instanceof CommandError && err.status === 401) setShowKey(true);
       setMessage({ tone: "error", text, at });
     } finally {
@@ -300,7 +301,7 @@ export function ControlPanel({
   };
   const targetBlocked = target ? needsRideUp(target) : false;
   const blockedText = target
-    ? `Not possible in this farm's setup: ${target.id} needs the elevator to take the robot up, and it only carries robots down from its top level.`
+    ? `Not possible in this farm's setup: ${nodeName(target.id)} needs the elevator to take the robot up, and it only carries robots down from its top level.`
     : "";
   const canGo = online && Boolean(target) && target?.id !== node?.id && Boolean(action) && !targetBlocked;
 
@@ -564,7 +565,7 @@ export function ControlPanel({
         </div>
         <div>
           <dt>Position</dt>
-          <dd>{node ? `${node.id} · Aisle ${aisleOf(node)} L${node.z + 1}` : robot ? "Unknown" : "—"}</dd>
+          <dd>{node ? `${nodeName(node.id)} · Aisle ${aisleOf(node)}` : robot ? "Unknown" : "—"}</dd>
         </div>
         <div>
           <dt>Last seen</dt>
@@ -842,7 +843,7 @@ export function ControlPanel({
             <optgroup key={group.label} label={group.label}>
               {group.nodes.map((n) => (
                 <option key={n.id} value={n.id}>
-                  {n.id} ({n.type}){needsRideUp(n) ? " · elevator only goes down" : ""}
+                  {nodeName(n.id)}{needsRideUp(n) ? " · elevator only goes down" : ""}
                 </option>
               ))}
             </optgroup>
@@ -910,7 +911,7 @@ export function ControlPanel({
         disabled={!canGo || busy}
         onClick={sendGo}
       >
-        {confirming ? "Confirm: interrupt current task" : target ? `Send ${robot?.id ?? "robot"} to ${target.id}` : "Send to node"}
+        {confirming ? "Confirm: interrupt current task" : target ? `Send ${robot?.id ?? "robot"} to ${nodeName(target.id)}` : "Send to node"}
       </button>
       {confirming ? (
         <button type="button" className={styles.linkBtn} onClick={() => setConfirming(false)}>
@@ -947,7 +948,7 @@ export function ControlPanel({
                 <span className={`${styles.pill} ${styles[`cmd_${cmd.status}`]}`}>{cmd.status}</span>
                 <span className={styles.logText}>
                   {COMMAND_LABEL[cmd.command.command] ?? cmd.command.command}
-                  {cmd.command.target_node ? ` ${cmd.command.target_node}` : ""}
+                  {cmd.command.target_node ? ` ${nodeName(cmd.command.target_node)}` : ""}
                   {cmd.command.command === "cancel" && cmd.command.task_id ? ` ${cmd.command.task_id.slice(0, 8)}` : ""}
                   {cmd.command.immediate ? " · immediate" : ""}
                 </span>

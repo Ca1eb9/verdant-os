@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { usePreferences } from "@/components/preferences/PreferencesProvider";
 import { listAlerts, useFarmAlerts } from "@/hooks/useFarmAlerts";
+import { withNodeNames } from "@/lib/format";
 import styles from "@/components/dashboard/DashboardView.module.css";
 
 const SHOWN_ALERTS = 4;
@@ -31,7 +32,7 @@ export function AlertsCard() {
         .slice(0, SHOWN_ALERTS)
         .map(({ alert }) => ({
           key: alert.alert_id,
-          title: alert.message,
+          title: withNodeNames(alert.message),
           severity: alert.severity,
           source: alert.source,
           at: alert.timestamp,

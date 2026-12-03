@@ -8,7 +8,7 @@ import { TimeWindowPicker } from "@/components/ui/TimeWindowPicker";
 import { isSilent, useDeviceHeartbeats, type Heartbeat } from "@/hooks/useDeviceHeartbeats";
 import { listAlerts, useFarmAlerts, type ListedAlert } from "@/hooks/useFarmAlerts";
 import { useFarmTelemetry } from "@/hooks/useFarmTelemetry";
-import { formatAgo } from "@/lib/format";
+import { formatAgo, withNodeNames } from "@/lib/format";
 import { TIME_WINDOWS } from "@/lib/time-windows";
 import styles from "@/components/alerts/AlertsView.module.css";
 
@@ -34,7 +34,7 @@ function AlertCard({ listed }: { listed: ListedAlert }) {
           <span className="eyebrow">
             {alert.source_type} · {alert.source}
           </span>
-          <h3 className={styles.alertTitle}>{alert.message}</h3>
+          <h3 className={styles.alertTitle}>{withNodeNames(alert.message)}</h3>
         </div>
         <span className={`${styles.severity} ${styles[alert.severity]}`}>{alert.severity}</span>
       </div>
