@@ -155,10 +155,11 @@ void NavCore::on_tag(NodeIndex node, uint32_t now) {
           return;
         }
       }
-      if (const char* why = set_path(ctx_.path[ctx_.path_len - 1])) {
-        go_idle(why == PASSIVE_ELEVATOR_REFUSAL ? why : "can't follow the path");
-      } else {
+      Plan plan = set_path(ctx_.path[ctx_.path_len - 1]);
+      if (plan == Plan::Ok) {
         follow_path(now);
+      } else {
+        go_idle(plan == Plan::PassiveElevator ? PASSIVE_ELEVATOR_REFUSAL : "can't follow the path");
       }
       break;
     }
@@ -629,15 +630,15 @@ uint8_t NavCore::command_path(const Command& cmd, NodeIndex goal, NodeIndex* out
   return len && out[len - 1] == goal ? len : 0;
 }
 
-const char* NavCore::set_path(NodeIndex goal) {
+NavCore::Plan NavCore::set_path(NodeIndex goal) {
   NodeIndex path[MAX_PATH_LEN];
   uint8_t len = dijkstra(node_, goal, path, MAX_PATH_LEN);
-  if (!len) return "no path";
-  if (passive_elevator_refuses(path, len)) return PASSIVE_ELEVATOR_REFUSAL;
+  if (!len) return Plan::NoPath;
+  if (passive_elevator_refuses(path, len)) return Plan::PassiveElevator;
   memcpy(ctx_.path, path, len * sizeof(NodeIndex));
   ctx_.path_len = len;
   ctx_.path_index = 0;
-  return nullptr;
+  return Plan::Ok;
 }
 
 void NavCore::follow_path(uint32_t now) {
@@ -716,8 +717,9 @@ void NavCore::complete_task() {
 }
 
 void NavCore::go_to_task(uint32_t now) {
-  if (const char* why = set_path(ctx_.current.target)) {
-    go_idle(why == PASSIVE_ELEVATOR_REFUSAL ? why : "target unreachable");
+  Plan plan = set_path(ctx_.current.target);
+  if (plan != Plan::Ok) {
+    go_idle(plan == Plan::PassiveElevator ? PASSIVE_ELEVATOR_REFUSAL : "target unreachable");
     return;
   }
   status_ = RobotStatus::EnRoute;
@@ -731,8 +733,9 @@ void NavCore::go_to_dock(uint32_t now) {
     redock();
     return;
   }
-  if (const char* why = set_path(GRAPH_DOCK)) {
-    go_idle(why == PASSIVE_ELEVATOR_REFUSAL ? why : "no path to the dock");
+  Plan plan = set_path(GRAPH_DOCK);
+  if (plan != Plan::Ok) {
+    go_idle(plan == Plan::PassiveElevator ? PASSIVE_ELEVATOR_REFUSAL : "no path to the dock");
     return;
   }
   status_ = RobotStatus::ReturningToDock;

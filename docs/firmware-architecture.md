@@ -352,7 +352,10 @@ plans:
   empty shaft. Riding down to the dock is allowed, so this only happens on a
   level below the top that isn't the dock's.
 
-The detail says `needs the elevator to go up (passive elevator)`.
+The event's detail names what was refused: `cp-11 needs the elevator to go up
+(passive elevator)` for a `navigate`, `the dock needs the elevator to go up
+(passive elevator)` for a dock trip, and `needs the elevator to go up (passive
+elevator)` for a task it re-plans.
 
 ### ToF approach
 
