@@ -38,10 +38,6 @@ unplugged. In a long outage with someone there, shut it down by hand
 when mains returns, as after any power cut. After a `poweroff` it stays off
 until its power is cycled: unplug its supply and plug it back in.
 
-A UPS with a USB **data** port can also tell the Pi when its battery runs low,
-so it shuts down cleanly by itself: see "Safe shutdown" below. Look for "USB
-data port", "PowerChute" or "HID" in a model's datasheet.
-
 **Plugging it in**
 
 - The Pi's official supply goes in an outlet marked **Battery Backup**, not a
@@ -51,93 +47,13 @@ data port", "PowerChute" or "HID" in a model's datasheet.
   with it fully charged and the Pi running, unplug the UPS from the wall and
   note how long the Pi stays up.
 
-#### Safe shutdown (only with a UPS that has a USB data port)
-
-Connect the UPS's USB data cable to one of the Pi's USB ports, next to the Uno.
-
-**Setting up NUT** (Network UPS Tools, which reads the UPS over USB):
-
-```bash
-sudo apt install -y nut
-lsusb                              # the UPS should be listed, e.g. "American Power Conversion"
-```
-
-Then edit these four files under `/etc/nut/` (`sudo nano ...`). Pick your own
-password for the monitor; it only works on the Pi itself.
-
-`nut.conf`:
-
-```
-MODE=standalone
-```
-
-`ups.conf`: add at the end
-
-```
-[apc]
-  driver = usbhid-ups
-  port = auto
-  desc = "Farm UPS"
-```
-
-`upsd.users`: add at the end
-
-```
-[upsmon]
-  password = choose-a-password
-  upsmon primary
-```
-
-`upsmon.conf`: add at the end
-
-```
-MONITOR apc@localhost 1 upsmon choose-a-password primary
-```
-
-Then start it and check it reads the UPS:
-
-```bash
-sudo systemctl restart nut-server nut-monitor
-upsc apc@localhost ups.status        # OL: on mains. OB: on battery. LB: battery low
-upsc apc@localhost battery.charge    # percent
-```
-
-**What happens in a power cut** (with NUT)
-
-1. The UPS switches to battery (`OB`) and the farm carries on.
-2. When the UPS reports its battery low (`LB`), NUT shuts the Pi down
-   cleanly, then tells the UPS to switch its outlets off.
-3. When mains returns, the UPS switches its outlets back on, the Pi boots,
-   and systemd starts every farm service again, with nobody there.
-
-If the power comes back before the battery runs low, nothing shuts down.
-
-**Testing it** (with the UPS fully charged, not mid-demo):
-
-- **Runtime and shutdown:** with the Pi running, unplug the UPS from the
-  wall. `upsc apc@localhost ups.status` turns `OB`. Leave it: the Pi should
-  shut itself down before the battery is empty. Note how long it lasted, then
-  plug the UPS back in and check the Pi boots and `systemctl status 'farm-*'`
-  is all running.
-- `journalctl -u nut-monitor` shows each change (`on battery`, `on line
-  power`, `battery is low`).
-
-**Troubleshooting**
-
-- `upsc` says `Driver not connected`: check `lsusb` lists the UPS, then
-  `sudo systemctl restart nut-driver-enumerator nut-server` and look at
-  `journalctl -u 'nut-*'`.
-- The Pi stays off after the power returns: the UPS didn't switch its outlets
-  off after the shutdown (it had power left, or the power came back while the
-  Pi was shutting down). Switch the UPS off and on to boot the Pi.
-
 ## Storage
 
 ### SD card care
 
 SD cards fail from sudden power loss during a write and from wear. With this setup:
 
-- **Always shut down with `sudo poweroff`** before unplugging. This matters more than anything else here. A UPS with a data port does this for you in a power cut (above); the BW650U1 can't.
+- **Always shut down with `sudo poweroff`** before unplugging. This matters more than anything else here.
 - Logs are capped ([PI-SERVICES.md step 5](PI-SERVICES.md#5-watchdog-and-logs)). The ingester's database is the main writer, about one row per robot per second, flushed to the card in batches (SQLite's `synchronous = NORMAL`: a power cut can lose the last moments of rows, never the file); it keeps 7 days (`RETENTION_DAYS` in `ingester.env`) and deletes older rows daily, so it stops growing after a week. Every service logs a recurring problem (bad messages, a broker that's down) once until it clears.
 - Use a quality A2-rated card from a known brand, ideally a high-endurance one (below).
 - Back up now and then:
