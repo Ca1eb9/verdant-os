@@ -118,6 +118,7 @@ pushed first, then the status changes.
 | `en_route` | Tag read (not the target) | — | `en_route` (update `current_node`) |
 | `en_route` | Target reached (including already there) | `arrived`, `task_started` | `working` |
 | `working` | `duration_ms` elapsed | `task_complete` | `idle` (clear `task_id`, set `last_completed_task_id`; a task without a `task_id` leaves it unchanged) |
+| `manual`, `stopped` | Its task's target read, the task having no duration (see [Manual control](#manual-control)) | `task_complete` | unchanged (`task_id` cleared, `last_completed_task_id` set) |
 | any moving state | Target unreachable / path can't be followed | `task_failed` | `idle` (clear `task_id`) |
 | any | `return_to_dock`, survival return (not while `stopped` or `manual`) | `battery_critical` if survival | `returning_to_dock` |
 | `returning_to_dock` | Dock node reached | `arrived` | `docking` |
@@ -433,6 +434,13 @@ reports `manual`, keeps `task_id` (and any kept task), and stops following its
 path. The orchestrator gives a `manual` robot no work, never sends it to the
 dock, and drops its planned route so the tags it passes aren't reported as
 deviations.
+
+Passing over its task's target by hand (in `manual`, or pushed while
+`stopped`) doesn't start the action. But a task with no duration (nothing
+to do at the target, such as the dashboard's "Go to") is done once the robot
+is on that tag, however it got there: it publishes `task_complete` there and
+then, so leaving manual or the stop doesn't drive it back. A task with work
+to do there is picked back up as below.
 
 - **Dashboard (`jog`):** each held button sends a `jog` every 150 ms, well
   under the 500 ms pulse, so the robot drives smoothly while the button is held

@@ -148,6 +148,17 @@ void NavCore::on_tag(NodeIndex node, uint32_t now) {
       else go_idle("can't follow the path");
       break;
     }
+    case RobotStatus::Manual:
+    case RobotStatus::Stopped:
+      // Moved by hand (driven, or pushed while stopped): position updated.
+      // A task with nothing to do at its target is done once the robot is
+      // on it, however it got there: else leaving manual or the stop would
+      // drive it back to a tag it already reached.
+      if (has_task() && !ctx_.dock_task && node == ctx_.current.target &&
+          ctx_.current.duration_ms == 0) {
+        reach_by_hand();
+      }
+      break;
     default:
       break;  // moved by hand while not driving: position updated
   }
@@ -657,6 +668,15 @@ void NavCore::arrive(uint32_t now) {
 void NavCore::redock() {
   status_ = RobotStatus::Docking;
   out_.start_docking();
+}
+
+void NavCore::reach_by_hand() {
+  char details[EVENT_DETAILS_LEN];
+  snprintf(details, sizeof(details), "%s at %s, by hand", to_wire(ctx_.current.action),
+           GRAPH_NODES[node_].id);
+  emit(RobotEventType::TaskComplete, details);
+  if (ctx_.current.task_id[0]) copy_id(ctx_.last_completed_task_id, ctx_.current.task_id);
+  clear_task(ctx_.current);
 }
 
 void NavCore::complete_task() {
