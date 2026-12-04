@@ -336,8 +336,8 @@ With `HAND_ELEVATOR` on in `config.h` (for while the elevator can't be
 trusted) the robot never drives onto or off the elevator itself. A route that
 rides it stops on the tag before it (cp-11, logging `waiting at cp-11: drive
 it onto the elevator by hand`) and keeps its status and task. An operator
-takes manual control (the controller, or the dashboard's jog; on a dock trip
-only the controller), drives it onto the platform, rides down and drives it
+takes manual control (the controller, or the dashboard's jog, on a dock trip
+too), drives it onto the platform, rides down and drives it
 off. The elevator tags only update its position, and on one the manual
 timeout waits, so letting go during the ride doesn't hand it back. Once off
 (cp-02), resume or the manual timeout continues the route from there. Resumed
@@ -505,8 +505,8 @@ to do there is picked back up as below.
   Supabase).
 - **Bluetooth controller:** the strongest override, since its operator is at
   the robot. Any drive input from the paired controller puts the robot in
-  `manual` from any state: a dock trip (the dashboard's `jog` can't take over
-  one), and `initializing` too, creeping for its first tag or after giving up,
+  `manual` from any state: a dock trip (as the dashboard's `jog` can), and
+  `initializing` too, creeping for its first tag or after giving up,
   so an operator can drive a robot that rebooted off the farm with no tag to
   find. Until it reads a tag the robot accepts only `stop`, `resume` and
   driving by hand. The stick drives at a speed from how far it's pushed
@@ -532,7 +532,7 @@ dashboard asks for confirmation again before the next session.
      continue (`en_route`). If it was `working`, the action restarts on arrival.
      If the target can't be reached any more, publish `task_failed` and go
      `idle`, since `idle` never holds a task.
-   - a dock trip (Bluetooth only): re-plan to the dock and continue.
+   - a dock trip: re-plan to the dock and continue.
    - `stopped` before the session: on a timeout, back to `stopped` (the stop
      latch is kept); `resume` clears the latch and continues the task instead.
    - nothing: `idle`.

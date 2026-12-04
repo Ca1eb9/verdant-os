@@ -69,7 +69,9 @@ const JOG_WHILE_INITIALIZING = process.env.NEXT_PUBLIC_JOG_WHILE_INITIALIZING ==
  */
 const MANUAL_ELEVATOR = process.env.NEXT_PUBLIC_MANUAL_ELEVATOR !== "false";
 /** States the robot accepts a jog in */
-const JOGGABLE: RobotStatus[] = ["idle", "en_route", "working", "stopped", "error", "manual"];
+const JOGGABLE: RobotStatus[] = [
+  "idle", "en_route", "working", "stopped", "error", "manual", "returning_to_dock", "docking", "charging",
+];
 const SHOWN_JOGGABLE: RobotStatus[] = JOG_WHILE_INITIALIZING ? [...JOGGABLE, "initializing"] : JOGGABLE;
 
 const ACTIONS: Record<NodeType, ActionAtTarget[]> = {

@@ -275,7 +275,7 @@ arrive on, so the rules are the dashboard's
 with two differences:
 
 - The stick drives at a speed rather than a fixed-speed `jog` (a robot-only `Drive` command, `NavCore::drive()`).
-- It also takes over a dock trip, since its operator is at the robot. Leaving manual picks the trip back up.
+- It also takes over a dock trip, like the dashboard's jog. Leaving manual picks the trip back up.
 
 | Input | Does |
 |---|---|

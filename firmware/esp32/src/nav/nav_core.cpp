@@ -105,7 +105,7 @@ void NavCore::on_command(const Command& cmd, uint32_t now) {
     case CommandType::Resume: resume(now); break;
     case CommandType::ReturnToDock: return_to_dock(cmd.task_id, now); break;
     case CommandType::Cancel: cancel(cmd.task_id); break;
-    case CommandType::Jog: jog(cmd.direction, cmd.source == CommandSource::Controller, now); break;
+    case CommandType::Jog: jog(cmd.direction, now); break;
     case CommandType::ConnectController:
     case CommandType::DisconnectController: break;  // comms hands them to the pad task
     case CommandType::Drive: drive(cmd.speed, now); break;
@@ -564,20 +564,20 @@ void NavCore::cancel(const char* task_id) {
   }
 }
 
-void NavCore::jog(JogDirection direction, bool controller, uint32_t now) {
-  if (!take_manual(controller, now)) return;
+void NavCore::jog(JogDirection direction, uint32_t now) {
+  if (!take_manual(now)) return;
   reversing_ = direction == JogDirection::Backward;
   out_.jog(direction);
 }
 
 void NavCore::drive(int16_t speed, uint32_t now) {
   // Only the controller sends it.
-  if (!take_manual(true, now)) return;
+  if (!take_manual(now)) return;
   reversing_ = speed < 0;
   out_.drive(speed);
 }
 
-bool NavCore::take_manual(bool controller, uint32_t now) {
+bool NavCore::take_manual(uint32_t now) {
   switch (status_) {
     case RobotStatus::Idle:
     case RobotStatus::EnRoute:
@@ -585,15 +585,13 @@ bool NavCore::take_manual(bool controller, uint32_t now) {
     case RobotStatus::Stopped:
     case RobotStatus::Error:
     case RobotStatus::Manual:
-      break;
+    // A dock trip too, from the controller or the dashboard (jog is FarmNet
+    // only, so its operator can see the robot): e.g. to drive it onto the
+    // elevator (HAND_ELEVATOR). Leaving manual picks the trip back up.
     case RobotStatus::ReturningToDock:
     case RobotStatus::Docking:
     case RobotStatus::Charging:
-      // The controller's operator is at the robot: it overrides a dock
-      // trip too. Leaving manual picks the trip back up.
-      if (controller) break;
-      out_.note("ignored: jog not allowed on a dock trip");
-      return false;
+      break;
     case RobotStatus::Initializing:
       // Looking for its first tag, or given up: it can still be driven,
       // e.g. onto a tag, or on a bench away from the farm's tags.
