@@ -129,6 +129,7 @@ void pad_task(void* /*param*/) {
   uint32_t connected_ms = 0;
   bool link_ok = false;
   uint32_t last_probe_ms = 0;
+  bool probed_in_use = false;  // the last check was made with the stick or a button in use
   PadAction last_logged = PadAction::None;
   uint32_t seen_requests = g_pad_connect_requests;
   bool window_open = false;
@@ -261,16 +262,21 @@ void pad_task(void* /*param*/) {
     bool stop = pad.xboxNotif.btnB;
     bool resume = pad.xboxNotif.btnA;
     bool centred = stick <= PAD_DEADZONE && stick >= -PAD_DEADZONE;
-    // In use (stick pushed, a button held), the link is checked every cycle
-    // and a slow answer counts as lost: what the stick last said is too old.
-    // Idle, nothing it says can drive, so a check every PAD_IDLE_PROBE_MS
-    // will do: each one takes the shared radio from WiFi and keeps the
-    // controller's own radio awake, draining its batteries.
+    // In use (stick pushed, a button held), the link is checked as soon as
+    // that starts, then every PAD_ACTIVE_PROBE_MS, and a slow answer counts
+    // as lost: what the stick last said is too old. Idle, nothing it says can
+    // drive, so a check every PAD_IDLE_PROBE_MS will do. Each check takes the
+    // shared radio from WiFi and keeps the controller's own radio awake,
+    // draining its batteries.
     bool active = reported && (!centred || stop || resume);
-    if (active || !link_ok || millis() - last_probe_ms >= PAD_IDLE_PROBE_MS) {
+    uint32_t since_probe_ms = millis() - last_probe_ms;
+    bool due = active ? !probed_in_use || since_probe_ms >= PAD_ACTIVE_PROBE_MS
+                      : since_probe_ms >= PAD_IDLE_PROBE_MS;
+    if (due || !link_ok) {
       uint32_t asked_ms = millis();
       bool ok = probe_link();
       last_probe_ms = millis();
+      probed_in_use = active;
       if (!ok || (active && last_probe_ms - asked_ms >= PAD_LINK_LOST_MS)) {
         if (link_ok) LOG("pad", "controller link lost");
         link_ok = false;
