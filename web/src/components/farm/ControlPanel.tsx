@@ -192,6 +192,7 @@ export function ControlPanel({
   const [busy, setBusy] = useState(false);
   // After a command: the robot's state it went out against, until that changes or COMMAND_SETTLE_MS
   const [settling, setSettling] = useState<{ robotId: string; state: string } | null>(null);
+  const [clearingStations, setClearingStations] = useState(false);
   // Shown in the section the operator acted in
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string; at: MessageAt } | null>(null);
   // After Connect to RC: the robot and when its search window ends, until it confirms
@@ -393,6 +394,28 @@ export function ControlPanel({
   const sendDisconnectRc = () =>
     robot &&
     send({ robot_id: robot.id, command: { command: "disconnect_controller", priority: "critical", immediate: true } });
+
+  // Asks the Pi to drop the FarmNet stations that no longer answer, which a
+  // robot can't rejoin past until the access point ages them out by itself
+  const clearStations = async () => {
+    setClearingStations(true);
+    setMessage(null);
+    try {
+      const dropped = await source.clearStaleStations();
+      setMessage({
+        tone: "ok",
+        text: dropped
+          ? `Cleared ${dropped} stale WiFi connection${dropped === 1 ? "" : "s"}. Robots can rejoin now.`
+          : "No stale WiFi connections found.",
+        at: "manual",
+      });
+    } catch (err) {
+      const text = err instanceof Error ? err.message : "Could not clear stale WiFi.";
+      setMessage({ tone: "error", text, at: "manual" });
+    } finally {
+      setClearingStations(false);
+    }
+  };
 
   // The search ends when the controller connects, or with the robot's window
   useEffect(() => {
@@ -875,6 +898,11 @@ export function ControlPanel({
           </button>
         </span>
       )}
+      <span className={styles.tip} title="For a robot that can't rejoin the farm's Wi-Fi after losing it.">
+        <button type="button" className={styles.btn} disabled={clearingStations} onClick={clearStations}>
+          {clearingStations ? "Clearing stale WiFi…" : "Clear stale WiFi"}
+        </button>
+      </span>
       {note("manual")}
     </section>
   ) : null;

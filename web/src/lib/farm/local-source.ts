@@ -35,10 +35,12 @@ import {
 } from "@/lib/farm/data-source";
 import { toRobotView, type RobotEntry, type RobotView } from "@/lib/farm/robots";
 import { TOPICS, extractIdFromTopic } from "@/lib/farm/topics";
-import type { FarmAlert, FarmTopology, LightSwitch, LightsState, RemoteCommand, ShelfSensorData, ThresholdLimits } from "@/lib/farm/types";
+import type {
+  FarmAlert, FarmTopology, LightSwitch, LightsState, RemoteCommand, ShelfSensorData, StationsClearRequest, ThresholdLimits,
+} from "@/lib/farm/types";
 import {
-  isAlert, isCommand, isLightsState, isNum, isRecord, isShelfData, isStateUpdate, isTelemetry, isThresholdLimits,
-  isTopology,
+  isAlert, isCommand, isLightsState, isNum, isRecord, isShelfData, isStateUpdate, isStationsCleared, isTelemetry,
+  isThresholdLimits, isTopology,
 } from "@/lib/farm/validate";
 
 const RECONNECT_MS = 2_000;
@@ -66,6 +68,12 @@ const STORED_HISTORY_MS = 7 * 24 * 60 * 60_000;
 const STORED_HISTORY_BUCKET_MS = 5 * 60_000;
 /** The Dashboard API's most: a full week for up to four shelves; with more, the oldest days drop */
 const STORED_HISTORY_LIMIT = 10_000;
+/**
+ * How long Clear stale WiFi waits for the Pi's answer. Its check asks each
+ * station over ARP, up to 3 s for one that's gone, and a request sent while a
+ * check is already running is missed.
+ */
+const STATIONS_REPLY_MS = 15_000;
 
 async function getJson(url: string): Promise<unknown> {
   const response = await fetch(url, { cache: "no-store" });
@@ -96,6 +104,8 @@ export function createLocalSource(url: string, apiUrl?: string): FarmDataSource 
   const historyListeners = new Set<(readings: ShelfReading[]) => void>();
   const thresholdListeners = new Set<(thresholds: ThresholdLimits[] | null) => void>();
   const lightListeners = new Set<(lights: LightsState | null) => void>();
+  // Clear stale WiFi requests waiting for the Pi's answer, by request id
+  const stationRequests = new Map<string, (dropped: number) => void>();
   const host = (() => {
     try {
       return new URL(url).host;
@@ -236,6 +246,11 @@ export function createLocalSource(url: string, apiUrl?: string): FarmDataSource 
       lightListeners.forEach((listener) => listener(lights));
       return;
     }
+    if (topic === TOPICS.wifi.stationsCleared) {
+      if (!isStationsCleared(msg)) return ignore(topic);
+      stationRequests.get(msg.id)?.(msg.dropped);
+      return;
+    }
     if (topic === TOPICS.alertsClear) {
       if (!isRecord(msg) || !isNum(msg.timestamp)) return ignore(topic);
       alerts = [];
@@ -301,6 +316,7 @@ export function createLocalSource(url: string, apiUrl?: string): FarmDataSource 
       client.subscribe([
         TOPICS.robot.telemetryAll, TOPICS.robot.stateAll, TOPICS.system.topology, TOPICS.commands.all, TOPICS.alerts,
         TOPICS.alertsClear, TOPICS.shelf.sensorsAll, TOPICS.system.alertThresholds, TOPICS.lights.state,
+        TOPICS.wifi.stationsCleared,
       ]);
     } else if (!needed && client) {
       client.end(true);
@@ -448,6 +464,32 @@ export function createLocalSource(url: string, apiUrl?: string): FarmDataSource 
         client!.publish(TOPICS.lights.set, JSON.stringify(message), { qos: 0 }, (err) => {
           if (err) reject(new CommandError(`Could not switch the light: ${err.message}`, 502));
           else resolve();
+        });
+      });
+    },
+
+    clearStaleStations() {
+      if (!client?.connected) {
+        return Promise.reject(new CommandError("Not connected to the farm's MQTT broker.", 503));
+      }
+      // Hex only: the Pi echoes just letters, digits, - and _
+      const request: StationsClearRequest = { id: commandId() };
+      return new Promise<number>((resolve, reject) => {
+        const timer = window.setTimeout(() => {
+          stationRequests.delete(request.id);
+          console.warn(`[local-source] no answer on ${TOPICS.wifi.stationsCleared}: is farmnet-stations running with mosquitto-clients?`);
+          reject(new CommandError("The Pi didn't answer. Its stale WiFi cleanup may be turned off.", 504));
+        }, STATIONS_REPLY_MS);
+        stationRequests.set(request.id, (dropped) => {
+          window.clearTimeout(timer);
+          stationRequests.delete(request.id);
+          resolve(dropped);
+        });
+        client!.publish(TOPICS.wifi.clearStations, JSON.stringify(request), { qos: 0 }, (err) => {
+          if (!err) return;
+          window.clearTimeout(timer);
+          stationRequests.delete(request.id);
+          reject(new CommandError(`Could not ask the Pi: ${err.message}`, 502));
         });
       });
     },

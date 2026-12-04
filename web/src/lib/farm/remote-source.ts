@@ -677,5 +677,8 @@ export function createRemoteSource(farmId: string): FarmDataSource {
     async setLight() {
       throw new CommandError("The grow lights can only be switched on the farm's Wi-Fi.", 403);
     },
+    async clearStaleStations() {
+      throw new CommandError("Stale WiFi can only be cleared on the farm's Wi-Fi.", 403);
+    },
   };
 }

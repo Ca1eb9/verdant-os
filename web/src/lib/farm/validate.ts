@@ -8,6 +8,7 @@ import type {
   FarmTopology,
   LightReading,
   LightsState,
+  StationsCleared,
   RemoteCommand,
   RobotPlantSchedule,
   RobotStateUpdate,
@@ -111,6 +112,11 @@ export function isShelfValues(v: unknown): v is Omit<ShelfSensorData, "level"> {
 
 export function isShelfData(v: unknown): v is ShelfSensorData {
   return isShelfValues(v) && Number.isInteger((v as Record<string, unknown>).level);
+}
+
+/** farmnet-stations' answer to Clear stale WiFi */
+export function isStationsCleared(v: unknown): v is StationsCleared {
+  return isRecord(v) && typeof v.id === "string" && Number.isInteger(v.dropped) && (v.dropped as number) >= 0;
 }
 
 /** The shelf bridge's grow lights: each level's operator switch and whether it's lit */
