@@ -82,6 +82,13 @@ int32_t s_ap_rssi = 0;
 uint8_t s_join_fails = 0;       // failed joins in a row
 uint32_t s_last_join_ms = 0;
 bool s_backoff_logged = false;
+uint32_t s_wifi_lost_ms = 0;
+
+// WiFi before Bluetooth: early in an outage, with the controller idle or gone
+bool wifi_first(uint32_t now) {
+  bool pad_in_use = g_pad_connected && g_pad_input_ms != 0 && now - g_pad_input_ms < WIFI_PAD_IDLE_MS;
+  return !pad_in_use && now - s_wifi_lost_ms < WIFI_FIRST_MS;
+}
 
 void start_scan(uint32_t now) {
   if (s_wifi_fail_reason) {  // how the last link ended
@@ -137,7 +144,9 @@ void end_join(uint32_t now, bool failed) {
 void service_wifi(uint32_t now) {
   switch (s_wifi_step) {
     case WifiStep::Idle:
-      if (!s_wifi_tried || now - s_wifi_tried_ms >= WIFI_RETRY_MS) start_scan(now);
+      if (!s_wifi_tried || now - s_wifi_tried_ms >= (wifi_first(now) ? WIFI_FIRST_RETRY_MS : WIFI_RETRY_MS)) {
+        start_scan(now);
+      }
       break;
 
     case WifiStep::Scanning: {
@@ -154,7 +163,7 @@ void service_wifi(uint32_t now) {
         break;
       }
       s_not_found_logged = false;
-      if (s_join_fails >= WIFI_JOIN_FAILS_BEFORE_BACKOFF && g_pad_connected &&
+      if (s_join_fails >= WIFI_JOIN_FAILS_BEFORE_BACKOFF && g_pad_connected && !wifi_first(now) &&
           now - s_last_join_ms < WIFI_JOIN_BACKOFF_MS) {
         if (!s_backoff_logged) {
           LOG("comms", "WiFi refused %u times: keeping the controller, joining every %lu ms",
@@ -221,6 +230,8 @@ Link service_link() {
     if (s_wifi_was_up) {
       LOG("comms", "WiFi lost");
       s_wifi_was_up = false;
+      s_wifi_lost_ms = now;
+      s_wifi_tried = false;  // look for it straight away
     }
     service_wifi(now);
     return Link::WifiDown;

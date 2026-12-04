@@ -260,6 +260,10 @@ extern volatile uint32_t g_pad_disconnect_requests;
 // connected or not, and millis() of the last change. 0 = never.
 extern volatile bool g_pad_connected;
 extern volatile uint32_t g_pad_link_changed_ms;
+// millis() of the controller's last input: stick out of its deadzone or a
+// button held (pad task writes, comms reads: an idle controller lets WiFi
+// come first). 0 = none yet.
+extern volatile uint32_t g_pad_input_ms;
 // The connected controller's battery level, 0-100, from its link checks (pad
 // task writes, telemetry reads). -1 = not known: none connected, or no answer yet.
 extern volatile int8_t g_pad_battery_pct;
