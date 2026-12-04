@@ -413,7 +413,7 @@ async function main() {
       // Jog: take manual control and drive a short pulse (deadman)
       if (cmd.command === "jog" && cmd.direction) {
         const jogable = [RobotStatus.IDLE, RobotStatus.EN_ROUTE, RobotStatus.WORKING,
-          RobotStatus.STOPPED, RobotStatus.ERROR, RobotStatus.MANUAL];
+          RobotStatus.STOPPED, RobotStatus.ERROR, RobotStatus.MANUAL, ...DOCK_TRIP];
         if (jogable.includes(robot.status) && robot.battery > BATTERY_CUTOFF_THRESHOLD) {
           if (robot.status !== RobotStatus.MANUAL) {
             robot.manualFrom = robot.status;
@@ -716,6 +716,11 @@ function exitManual(timedOut = false) {
   }
   robot.stopLatched = false;
   robot.pausedStatus = null;
+  // A dock trip picks up again from where it was driven to (its kept task stays in resumeTask)
+  if (from && DOCK_TRIP.includes(from)) {
+    startReturnToDock();
+    return;
+  }
   if (robot.taskId && robot.targetNode && startNavigation(robot.targetNode)) {
     console.log(`[TASK] continuing ${robot.taskId} at ${robot.targetNode}`);
   } else {

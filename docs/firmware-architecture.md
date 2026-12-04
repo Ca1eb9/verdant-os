@@ -255,7 +255,7 @@ The robot never queues commands: each one acts on the current state right away.
 | `stop` | Accepted in every status, `initializing` included (it halts the tag search). Pause in place: halt motors, hold the action timer, report `stopped`, keep `task_id`, set the stop latch. Ignored if already stopped. |
 | `resume` | In `manual`: leave manual control (see [Manual control](#manual-control)) and clear the stop latch. In `initializing`, halted after a manual timeout or a search that gave up: look for a tag again. Otherwise only acts if the stop latch is set: clear it and restore the paused status (the action timer continues with the remaining time). If it was on a task, re-plan from the current node first, since manual control may have moved it while stopped; a robot still at its target keeps working. If the robot is stopped at the dock with a kept task, re-plan and continue it. |
 | `return_to_dock` | Ignored if already returning, docking or charging. Otherwise head to the dock. A task in progress or paused is kept and resumed after charging. With no task and a `task_id` on the command, adopt it as a dock task and publish `task_complete` for it once connected to the charger. If already at the dock but not charging, run the dock sequence again (straight to `docking`, no `arrived`). No path to the dock: publish `task_failed` for a dock task's `task_id`, else ignore it. A latched stop stays latched. |
-| `jog` | Manual driving from the dashboard; `direction` is `forward` or `backward`. Accepted in `idle`, `en_route`, `working`, `stopped`, `error`, `manual` and `initializing` (no tag needed: e.g. to drive it onto one); ignored on dock trips and below the motor cutoff. The dashboard only offers it before the first tag when `NEXT_PUBLIC_JOG_WHILE_INITIALIZING` is on. The Bluetooth controller's jogs (robot-only) are also accepted on a dock trip. The first jog enters `manual`. Each jog drives for a fixed **500 ms** from when it is received (`JOG_PULSE_MS` in `config.h`); a jog arriving while driving restarts the 500 ms. When the window runs out, the motors stop by themselves. `backward` reverses without turning; the heading doesn't change. |
+| `jog` | Manual driving from the dashboard; `direction` is `forward` or `backward`. Accepted in `idle`, `en_route`, `working`, `stopped`, `error`, `manual`, on dock trips (`returning_to_dock`, `docking`, `charging`; leaving manual picks the trip back up) and `initializing` (no tag needed: e.g. to drive it onto one); ignored below the motor cutoff. The dashboard only offers it before the first tag when `NEXT_PUBLIC_JOG_WHILE_INITIALIZING` is on. The Bluetooth controller's jogs (robot-only) are also accepted on a dock trip. The first jog enters `manual`. Each jog drives for a fixed **500 ms** from when it is received (`JOG_PULSE_MS` in `config.h`); a jog arriving while driving restarts the 500 ms. When the window runs out, the motors stop by themselves. `backward` reverses without turning; the heading doesn't change. |
 | `connect_controller` | Look for the Bluetooth controller for `PAD_CONNECT_WINDOW_MS` (10 s), in any status, `initializing` included. Otherwise the robot only looks while it can't reach the broker. Bluetooth (and the WiFi power saving it needs) only runs while it's looking or connected, so commands aren't delayed the rest of the time (`WIFI_POWER_SAVE` in `config.h`). No reply: `controller_connected` in telemetry turns `true` when one connects, and the controller rumbles once. Farm network only, like `jog`. |
 | `disconnect_controller` | Drop a connected Bluetooth controller and end a `connect_controller` window, in any status. It doesn't look again until the next `connect_controller`, not even after a broker blip or a WiFi join, unless the broker has been gone `PAD_DISCONNECT_HOLD_MS` (30 s). No reply: `controller_connected` in telemetry turns `false`. Farm network only, like `jog`. |
 | `charge_complete` | End a dock trip (on the way, docking or charging) as if the charge had completed: `charge_complete` and on with a kept task, or `idle` (`stopped` if latched). A dock task is completed first. Ignored otherwise. From the dashboard, locally or remotely. Below 15% the forced return sends it straight back. |
@@ -336,8 +336,8 @@ With `HAND_ELEVATOR` on in `config.h` (for while the elevator can't be
 trusted) the robot never drives onto or off the elevator itself. A route that
 rides it stops on the tag before it (cp-11, logging `waiting at cp-11: drive
 it onto the elevator by hand`) and keeps its status and task. An operator
-takes manual control (the controller, or the dashboard's jog; on a dock trip
-only the controller), drives it onto the platform, rides down and drives it
+takes manual control (the controller, or the dashboard's jog, on a dock trip
+too), drives it onto the platform, rides down and drives it
 off. The elevator tags only update its position, and on one the manual
 timeout waits, so letting go during the ride doesn't hand it back. Once off
 (cp-02), resume or the manual timeout continues the route from there. Resumed
@@ -505,8 +505,8 @@ to do there is picked back up as below.
   Supabase).
 - **Bluetooth controller:** the strongest override, since its operator is at
   the robot. Any drive input from the paired controller puts the robot in
-  `manual` from any state: a dock trip (the dashboard's `jog` can't take over
-  one), and `initializing` too, creeping for its first tag or after giving up,
+  `manual` from any state: a dock trip (as the dashboard's `jog` can), and
+  `initializing` too, creeping for its first tag or after giving up,
   so an operator can drive a robot that rebooted off the farm with no tag to
   find. Until it reads a tag the robot accepts only `stop`, `resume` and
   driving by hand. The stick drives at a speed from how far it's pushed
@@ -532,7 +532,7 @@ dashboard asks for confirmation again before the next session.
      continue (`en_route`). If it was `working`, the action restarts on arrival.
      If the target can't be reached any more, publish `task_failed` and go
      `idle`, since `idle` never holds a task.
-   - a dock trip (Bluetooth only): re-plan to the dock and continue.
+   - a dock trip: re-plan to the dock and continue.
    - `stopped` before the session: on a timeout, back to `stopped` (the stop
      latch is kept); `resume` clears the latch and continues the task instead.
    - nothing: `idle`.

@@ -1265,14 +1265,11 @@ static void test_manual() {
   r.command(make(CommandType::Resume));
   CHECK(r.status() == RobotStatus::EnRoute && !r.latched() && r.task() == "t2");
 
-  // Nothing to do: idle. Not allowed on a dock trip or at the motor cutoff.
+  // Nothing to do: idle. Not allowed at the motor cutoff.
   r.command(make(CommandType::Cancel, "t2"));
   r.command(jog(JogDirection::Forward));
   r.advance(MANUAL_TIMEOUT_MS);
   CHECK(r.status() == RobotStatus::Idle);
-  r.command(make(CommandType::ReturnToDock));
-  r.command(jog(JogDirection::Forward));
-  CHECK(r.status() == RobotStatus::ReturningToDock);
   Rig r2;
   r2.boot_at("cp-01");
   r2.battery(BATTERY_CUTOFF_PCT);
@@ -1284,7 +1281,7 @@ static void test_manual() {
   r2.core.survival_return("14.0%", r2.now);
   CHECK(r2.status() == RobotStatus::Manual && r2.events.empty());
 
-  // The Bluetooth controller overrides a dock trip; leaving manual resumes it.
+  // The controller and the dashboard's jog override a dock trip; leaving manual resumes it.
   Rig r3;
   r3.boot_at("cp-01");
   r3.command(navigate("t3", "cp-02", TargetAction::Water, 1000));
@@ -1294,13 +1291,15 @@ static void test_manual() {
   CHECK(r3.status() == RobotStatus::Manual && r3.task() == "t3" && r3.last_motion() == "jog f");
   r3.advance(MANUAL_TIMEOUT_MS);
   CHECK(r3.status() == RobotStatus::ReturningToDock && r3.task() == "t3");
+  r3.command(jog(JogDirection::Backward));
+  CHECK(r3.status() == RobotStatus::Manual && r3.task() == "t3" && r3.last_motion() == "jog b");
+  r3.advance(MANUAL_TIMEOUT_MS);
+  CHECK(r3.status() == RobotStatus::ReturningToDock && r3.task() == "t3");
   // Charging too, and resume heads back onto the charger.
   r3.drive({"dock-1"});
   r3.contact();
   CHECK(r3.status() == RobotStatus::Charging);
   r3.command(jog(JogDirection::Forward));
-  CHECK(r3.status() == RobotStatus::Charging);
-  r3.command(jog(JogDirection::Forward, CommandSource::Controller));
   CHECK(r3.status() == RobotStatus::Manual);
   r3.command(make(CommandType::Resume));
   CHECK(r3.status() == RobotStatus::Docking && r3.last_motion() == "dock");
@@ -1348,8 +1347,7 @@ static void test_hand_elevator() {
   e.boot_at("cp-11");
   e.command(make(CommandType::ReturnToDock));
   CHECK(e.status() == RobotStatus::ReturningToDock && e.last_motion() == "halt");
-  // A dock trip takes the controller (the dashboard's jog is refused)
-  e.command(drive(90));
+  e.command(jog(JogDirection::Forward));
   e.tag("elev-1-L1");
   e.tag("elev-1-L0");
   e.clear();
