@@ -58,7 +58,7 @@ bool Motion::elevator_arrived(uint32_t now) {
 void Motion::creep(uint32_t now) { start_driving(Phase::Creeping, false, CREEP_SPEED, now); }
 
 void Motion::start_docking(uint32_t now) {
-  start_driving(Phase::Docking, true, APPROACH_SPEED, now);
+  start_driving(Phase::Docking, true, DOCK_SPEED, now);
 }
 
 const char* Motion::check(uint32_t now, const SensorData& s, bool motors_killed) {

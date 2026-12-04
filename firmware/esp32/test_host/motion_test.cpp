@@ -465,7 +465,7 @@ static void test_with_nav_core() {
   CHECK(d.sink.last_is_drive(-CRUISE_SPEED));
   d.tag("cp-01");
   d.tag("dock-1");
-  CHECK(d.core.status() == RobotStatus::Docking && d.sink.last_is_drive(-APPROACH_SPEED));
+  CHECK(d.core.status() == RobotStatus::Docking && d.sink.last_is_drive(-DOCK_SPEED));
   d.loop(20, rear(3));
   d.core.on_charge_contact();
   CHECK(d.core.status() == RobotStatus::Charging && d.sink.last_is_stop(true));
@@ -476,9 +476,9 @@ static void test_with_nav_core() {
   // still no contact after APPROACH_TIMEOUT_MS (a dead charger).
   d.core.on_battery(CHARGE_RESUME_PCT - 1);
   d.core.on_charge_lost(d.now);
-  CHECK(d.core.status() == RobotStatus::Docking && d.sink.last_is_drive(-APPROACH_SPEED));
+  CHECK(d.core.status() == RobotStatus::Docking && d.sink.last_is_drive(-DOCK_SPEED));
   d.loop(APPROACH_TIMEOUT_MS - 20, rear(0));
-  CHECK(d.core.status() == RobotStatus::Docking && d.sink.last_is_drive(-APPROACH_SPEED));
+  CHECK(d.core.status() == RobotStatus::Docking && d.sink.last_is_drive(-DOCK_SPEED));
   d.loop(40, rear(0));
   CHECK(d.core.status() == RobotStatus::Error && d.events.back() == RobotEventType::Error);
 }
