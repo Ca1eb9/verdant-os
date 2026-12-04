@@ -301,6 +301,11 @@ constexpr uint32_t PAD_LINK_LOST_MS = 400;
 // while it can't reach the Pi's broker (with no heartbeat, the only sign it's
 // on its own), or for PAD_CONNECT_WINDOW_MS after a connect_controller command.
 constexpr uint32_t PAD_CONNECT_WINDOW_MS = 10000;
+// After disconnect_controller the robot doesn't look for the controller on its
+// own (a broker blip would otherwise reconnect it) until connect_controller, or
+// until the broker has been gone this long and the controller is the only way
+// left to drive.
+constexpr uint32_t PAD_DISCONNECT_HOLD_MS = 30000;
 // Bluetooth only runs while it's in use (looking for the controller, or one
 // connected), then turns off this long after, so a broker that drops for a
 // moment doesn't start and stop it each time.

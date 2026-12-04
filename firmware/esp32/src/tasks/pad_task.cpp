@@ -138,6 +138,11 @@ void pad_task(void* /*param*/) {
   PadRadio radio;
   bool radio_on = false;
   bool dropped_for_join = false;
+  // After disconnect_controller: no looking on its own, so a broker blip or a
+  // WiFi join doesn't undo it, until connect_controller or the broker has been
+  // gone PAD_DISCONNECT_HOLD_MS (the controller is then the only way to drive)
+  bool held_off = false;
+  uint32_t broker_lost_ms = 0;
 
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(PAD_LOOP_MS));
@@ -155,14 +160,15 @@ void pad_task(void* /*param*/) {
         window_open = true;
         window_opened_ms = loop_ms;
       }
+      held_off = false;
     }
     // disconnect_controller from the dashboard: drop it, and stop looking.
-    // With the broker up (the command came through it) nothing looks again
-    // until the next connect_controller.
     uint32_t drops = g_pad_disconnect_requests;
     if (drops != seen_drops) {
       seen_drops = drops;
       window_open = false;
+      dropped_for_join = false;
+      held_off = true;
       if (radio_on) {
         // A found controller would be connected next: forget it too
         stop_scanning();
@@ -200,9 +206,16 @@ void pad_task(void* /*param*/) {
       window_opened_ms = loop_ms;
     }
 
+    bool broker = g_mqtt_connected;
+    if (broker) broker_lost_ms = loop_ms;
+    if (held_off && loop_ms - broker_lost_ms >= PAD_DISCONNECT_HOLD_MS) {
+      held_off = false;
+      LOG("pad", "no broker for %lu s: looking for the controller again", (unsigned long)(PAD_DISCONNECT_HOLD_MS / 1000));
+    }
+
     // Only look while the robot is on its own (no broker: there's no
     // heartbeat to tell otherwise) or during a connect_controller window.
-    bool look = bluetooth && !joining && !pad.isConnected() && (!g_mqtt_connected || window_open);
+    bool look = bluetooth && !joining && !pad.isConnected() && ((!broker && !held_off) || window_open);
     if (look != looking) {
       looking = look;
       if (look) {
