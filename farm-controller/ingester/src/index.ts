@@ -118,7 +118,7 @@ db.exec(`
   );
 
   -- Operator commands from farm/commands/local and /remote. command is the
-  -- RobotCommand as JSON. Jogs aren't kept: one every 500 ms while driving.
+  -- RobotCommand as JSON. Jogs aren't kept: one every 100 ms while driving.
   CREATE TABLE IF NOT EXISTS commands (
     id TEXT PRIMARY KEY,
     robot_id TEXT,

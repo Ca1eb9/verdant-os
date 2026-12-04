@@ -70,7 +70,7 @@ stateDiagram-v2
     stopped --> manual : jog or Bluetooth input
     error --> manual : jog or Bluetooth input
     DockTrip --> manual : Bluetooth input
-    manual --> manual : jog or input - drive 500 ms
+    manual --> manual : jog or input - drive 400 ms
     manual --> OnTask : resume or timeout - re-plan from<br/>current_node and continue the task
     manual --> DockTrip : resume or timeout - was on a dock trip
     manual --> stopped : timeout - was stopped
@@ -123,7 +123,7 @@ stateDiagram-v2
   to the paused state, re-planning first if the robot was moved.
 - **`resume`** outside `manual` only acts if the stop latch is set. In `manual`
   it also clears the latch.
-- **Manual timeout:** each jog drives for 500 ms, and each Bluetooth stick
+- **Manual timeout:** each jog drives for 400 ms, and each Bluetooth stick
   input for 250 ms at a speed from the stick. Each restarts a 5 s timer
   (`MANUAL_TIMEOUT_MS`); when it runs out the robot leaves manual as shown.
 - **Stop latch:** set by `stop`, cleared by `resume` or `navigate`. It survives
