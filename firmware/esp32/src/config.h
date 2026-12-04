@@ -205,8 +205,11 @@ constexpr uint32_t TELEMETRY_PERIOD_MS = 1000;
 constexpr uint32_t MISSED_TAG_TIMEOUT_MS = 5000;   // no next tag this long while driving: error
 // Toward a tag at an end of the track (no node beyond it that way), or just
 // before an elevator that is: there may not be track for a full
-// MISSED_TAG_TIMEOUT_MS past a missed tag, so it stops sooner.
-constexpr uint32_t MISSED_TAG_END_TIMEOUT_MS = MISSED_TAG_TIMEOUT_MS / 2;
+// MISSED_TAG_TIMEOUT_MS past a missed tag, so it stops sooner: cp-02 heading
+// east, cp-11 heading east, water-12 heading west and the dock. Measure it: the
+// time at CRUISE_SPEED from the tag before the end to the edge of the track,
+// minus a margin. TBD: measure on the real farm.
+constexpr uint32_t MISSED_TAG_END_TIMEOUT_MS = 2500;
 // Re-plans allowed in one trip (a tag off the path, e.g. past a missed
 // target). One more is the target missed again on the way back: a missed tag
 // error instead of driving back and forth past it.
@@ -227,6 +230,14 @@ constexpr uint32_t ELEVATOR_WAIT_MS = 5000;         // per level ridden: stay pu
 // ELEVATOR_WAIT_MS isn't used. The dashboard shows the button unless built with
 // NEXT_PUBLIC_MANUAL_ELEVATOR=false, so turn both off together. Logged at boot when on.
 constexpr bool MANUAL_ELEVATOR = true;
+// While the elevator can't be trusted: the robot never drives onto or off it
+// itself. A route that rides it stops before it (at cp-11) and keeps its
+// status and task; an operator drives it on, rides, and drives it off by hand
+// (manual control), and the route goes on from the tag where manual ends
+// (resume, or MANUAL_TIMEOUT_MS after the last input). On an elevator tag the
+// manual timeout waits, so letting go during the ride doesn't hand it back.
+// With this on MANUAL_ELEVATOR never applies. Logged at boot when on.
+constexpr bool HAND_ELEVATOR = true;
 
 // Approach (ToF): slow down near anything ahead. After reading the elevator
 // tag, creep in until this close to the end wall instead of stopping at
