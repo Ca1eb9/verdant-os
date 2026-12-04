@@ -41,6 +41,12 @@ const MESSAGE_AT: Partial<Record<RobotCommand["command"], MessageAt>> = {
 };
 const POLL_MS = 5_000;
 /**
+ * After a command goes out, the buttons stay disabled until the robot's state
+ * shows a change (status, task, queue, controller) or this long has passed:
+ * remotely that news comes through Supabase, slower than on FarmNet.
+ */
+const COMMAND_SETTLE_MS = 2_000;
+/**
  * Resend while a jog button is held, well under the robot's 500 ms pulse: its
  * WiFi power saving (needed alongside Bluetooth) can hold a message back for
  * 100-300 ms, and a late one lets the pulse run out mid-drive.
@@ -184,6 +190,8 @@ export function ControlPanel({
   const [jogging, setJogging] = useState<JogDirection | null>(null);
   const jogTimer = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
+  // After a command: the robot's state it went out against, until that changes or COMMAND_SETTLE_MS
+  const [settling, setSettling] = useState<{ robotId: string; state: string } | null>(null);
   // Shown in the section the operator acted in
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string; at: MessageAt } | null>(null);
   // After Connect to RC: the robot and when its search window ends, until it confirms
@@ -214,6 +222,19 @@ export function ControlPanel({
   }, [targetNodeId]);
 
   const task = robot?.task ?? null;
+  const robotState = robot
+    ? [robot.status, task?.id ?? "", robot.queuedTasks ?? "", robot.controllerConnected ?? ""].join("|")
+    : "";
+  useEffect(() => {
+    if (!settling) return;
+    const id = window.setTimeout(() => setSettling(null), COMMAND_SETTLE_MS);
+    return () => window.clearTimeout(id);
+  }, [settling]);
+  useEffect(() => {
+    if (settling && (settling.robotId !== selectedRobotId || settling.state !== robotState)) setSettling(null);
+  }, [settling, selectedRobotId, robotState]);
+  // Stop is never held back: only while it's being sent
+  const locked = busy || settling !== null;
   const taskText = task ? robot?.taskLabel ?? describeTask(task, graph) : null;
   // a new robot or task needs a fresh confirmation
   useEffect(() => setConfirmingCancel(false), [selectedRobotId, task?.id]);
@@ -267,6 +288,7 @@ export function ControlPanel({
     setMessage(null);
     try {
       await source.sendCommand(request, operatorKey);
+      setSettling({ robotId: robot.id, state: robotState });
       const target = request.command.target_node;
       setMessage({
         tone: "ok",
@@ -637,10 +659,10 @@ export function ControlPanel({
         Stop
       </button>
       <div className={styles.pair}>
-        <button type="button" className={styles.btn} disabled={!canResume || busy} onClick={sendResume}>
+        <button type="button" className={styles.btn} disabled={!canResume || locked} onClick={sendResume}>
           Resume
         </button>
-        <button type="button" className={styles.btn} disabled={!canDock || busy} onClick={sendDock}>
+        <button type="button" className={styles.btn} disabled={!canDock || locked} onClick={sendDock}>
           Return to dock
         </button>
       </div>
@@ -652,7 +674,7 @@ export function ControlPanel({
             : "Only while the robot is going to the dock, docking or charging."
         }
       >
-        <button type="button" className={styles.btn} disabled={!canEndCharge || busy} onClick={sendEndCharge}>
+        <button type="button" className={styles.btn} disabled={!canEndCharge || locked} onClick={sendEndCharge}>
           Charge complete
         </button>
       </span>
@@ -661,7 +683,7 @@ export function ControlPanel({
           className={styles.tip}
           title="Press once the elevator has stopped at the robot's next level and it is safe to drive off. The robot waits on the elevator until then."
         >
-          <button type="button" className={styles.btn} disabled={busy} onClick={sendElevatorArrived}>
+          <button type="button" className={styles.btn} disabled={locked} onClick={sendElevatorArrived}>
             Elevator arrived
           </button>
         </span>
@@ -695,7 +717,7 @@ export function ControlPanel({
         <button
           type="button"
           className={`${styles.btn} ${confirmingCancel ? styles.confirm : styles.caution}`}
-          disabled={!canCancel || busy}
+          disabled={!canCancel || locked}
           onClick={sendCancel}
         >
           {confirmingCancel ? "Confirm: cancel current task" : "Cancel task"}
@@ -713,7 +735,7 @@ export function ControlPanel({
             <button
               type="button"
               className={`${styles.btn} ${confirmingClear ? styles.confirm : styles.caution}`}
-              disabled={!canClear || busy}
+              disabled={!canClear || locked}
               onClick={sendClear}
             >
               {confirmingClear
@@ -834,7 +856,7 @@ export function ControlPanel({
       )}
       {robot?.controllerConnected ? (
         <span className={styles.tip} title={!online ? "The robot is offline." : "The robot drops its controller."}>
-          <button type="button" className={styles.btn} disabled={!online || busy} onClick={sendDisconnectRc}>
+          <button type="button" className={styles.btn} disabled={!online || locked} onClick={sendDisconnectRc}>
             Disconnect RC
           </button>
         </span>
@@ -846,7 +868,7 @@ export function ControlPanel({
           <button
             type="button"
             className={styles.btn}
-            disabled={!online || busy || rcWait !== null}
+            disabled={!online || locked || rcWait !== null}
             onClick={sendConnectRc}
           >
             {rcWait ? "Looking for controller…" : "Connect to RC"}
@@ -938,7 +960,7 @@ export function ControlPanel({
       <button
         type="button"
         className={`${styles.btn} ${confirming ? styles.confirm : styles.primary}`}
-        disabled={!canGo || busy}
+        disabled={!canGo || locked}
         onClick={sendGo}
       >
         {confirming ? "Confirm: interrupt current task" : target ? `Send ${robot?.id ?? "robot"} to ${nodeName(target.id, graph)}` : "Send to node"}
