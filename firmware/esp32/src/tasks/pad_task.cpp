@@ -20,12 +20,18 @@ const NimBLEUUID BATTERY_LEVEL((uint16_t)0x2a19);
 
 // True when the controller answered: the link is alive right now. Blocks
 // until it answers, or (a dead controller) until the link is given up on.
+// The answer is its battery level, kept for telemetry.
 bool probe_link() {
   NimBLEClient* client = XboxSeriesXControllerESP32_asukiaaa::pConnectedClient;
   if (!client || !client->isConnected()) return false;
   NimBLERemoteService* service = client->getService(BATTERY_SERVICE);
   NimBLERemoteCharacteristic* level = service ? service->getCharacteristic(BATTERY_LEVEL) : nullptr;
-  return level && level->readValue().size() > 0;
+  if (!level) return false;
+  NimBLEAttValue value = level->readValue();
+  if (value.size() == 0) return false;
+  // Battery Level is a percentage; anything over 100 isn't one
+  if (value[0] <= 100) g_pad_battery_pct = value[0];
+  return true;
 }
 
 // While looking, keeps one scan running so the library's onLoop() never
@@ -264,6 +270,7 @@ void pad_task(void* /*param*/) {
       core.reset();
       g_pad_connected = connected;
       g_pad_link_changed_ms = millis();
+      if (!connected) g_pad_battery_pct = -1;  // never the last controller's level
       if (connected) {
         // The address to pin as PAD_ADDRESS. The library pins public
         // addresses only, so say when it's a random one.

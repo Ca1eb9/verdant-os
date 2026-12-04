@@ -37,6 +37,7 @@ export function isRobotTelemetry(value: unknown): value is Telemetry {
     isOptionalNumber(value.humidity_pct) &&
     isOptionalNumber(value.light_lux) &&
     (value.controller_connected === undefined || typeof value.controller_connected === "boolean") &&
+    isOptionalNumber(value.controller_battery_pct) &&
     isFiniteNumber(value.timestamp);
 }
 

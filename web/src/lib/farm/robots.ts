@@ -36,6 +36,8 @@ export interface RobotView {
   humidityPct?: number;
   /** Its Bluetooth controller is connected (FarmNet telemetry); missing when the robot doesn't say */
   controllerConnected?: boolean;
+  /** Its controller's battery, 0-100; missing when none is connected or the robot doesn't say */
+  controllerBatteryPct?: number;
   /** Tasks queued for it that Clear queue would cancel; missing when the orchestrator doesn't say (remotely, or an older one) */
   queuedTasks?: number;
   /** Its plant schedule, null when it has none; missing when the orchestrator doesn't say */
@@ -72,6 +74,10 @@ export function toRobotView(id: string, e: RobotEntry): RobotView {
     temperatureC: optNum(t?.temperature_c),
     humidityPct: optNum(t?.humidity_pct),
     controllerConnected: typeof t?.controller_connected === "boolean" ? t.controller_connected : undefined,
+    controllerBatteryPct: t?.controller_connected === true && isNum(t.controller_battery_pct) &&
+      t.controller_battery_pct >= 0 && t.controller_battery_pct <= 100
+      ? t.controller_battery_pct
+      : undefined,
     queuedTasks: isNum(s?.queued_tasks) && Number.isInteger(s.queued_tasks) && s.queued_tasks >= 0
       ? s.queued_tasks
       : undefined,

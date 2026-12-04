@@ -310,7 +310,7 @@ A controller counts as connected once it answers the robot (the robot reads
 its battery level), which is about when its logo stops blinking, without
 anyone touching it. Then:
 
-- telemetry's `controller_connected` turns `true` straight away, so the dashboard shows **Controller: Connected** and confirms **Connect to RC**;
+- telemetry's `controller_connected` turns `true` straight away, so the dashboard shows **Controller: Connected** and confirms **Connect to RC**. Its battery level comes along as `controller_battery_pct`, from the link checks (below), and shows next to it;
 - it rumbles once, `PAD_RUMBLE_DELAY_MS` later (`PAD_RUMBLE_PCT`, `PAD_RUMBLE_MS`). If `controller connected` is logged but there's no buzz, raise `PAD_RUMBLE_DELAY_MS`;
 - driving waits for its first input report, which it only sends once it's touched, so values left from an earlier connection are never acted on.
 

@@ -52,6 +52,7 @@ export function isRobotTelemetry(v: unknown): v is RobotTelemetry {
     optNum(v.humidity_pct) &&
     optNum(v.light_lux) &&
     optBool(v.controller_connected) &&
+    optNum(v.controller_battery_pct) &&
     isNum(v.timestamp)
   );
 }

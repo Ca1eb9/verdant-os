@@ -590,6 +590,9 @@ export function ControlPanel({
           <dt>Controller</dt>
           <dd>
             {robot?.controllerConnected === undefined ? "—" : robot.controllerConnected ? "Connected" : "Not connected"}
+            {robot?.controllerConnected && robot.controllerBatteryPct !== undefined ? (
+              <ControllerBattery pct={robot.controllerBatteryPct} />
+            ) : null}
           </dd>
         </div>
         <div className={styles.wide}>
@@ -997,5 +1000,21 @@ export function ControlPanel({
         </section>
       </div>
     </div>
+  );
+}
+
+// The controller's battery after "Connected": an outline whose fill follows
+// the level, in the text colour so it suits both themes, then the number
+function ControllerBattery({ pct }: { pct: number }) {
+  const level = Math.round(pct);
+  return (
+    <span className={styles.padBattery} title={`Controller battery ${level}%`}>
+      <svg viewBox="0 0 24 12" aria-hidden="true">
+        <rect x="0.75" y="0.75" width="20" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <rect x="21.5" y="3.5" width="2" height="5" rx="0.75" fill="currentColor" />
+        <rect x="2.5" y="2.5" width={(16.5 * level) / 100} height="7" rx="1" fill="currentColor" />
+      </svg>
+      {level}%
+    </span>
   );
 }
