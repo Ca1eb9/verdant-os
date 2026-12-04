@@ -18,7 +18,7 @@ namespace {
 // robot at an empty shaft. The orchestrator refuses such tasks too, but the
 // robot re-plans on its own: after manual control or a stop (it may have been
 // carried to another level), recovering from an error, and after charging.
-constexpr const char* PASSIVE_ELEVATOR_REFUSAL = "needs the elevator to go up (passive elevator)";
+constexpr const char* PASSIVE_ELEVATOR_REFUSAL = "needs the elevator to go up";
 
 bool passive_elevator_refuses(const NodeIndex* path, uint8_t len) {
   return GRAPH_PASSIVE_ELEVATOR && needs_active_elevator(path, len);
@@ -508,7 +508,7 @@ void NavCore::return_to_dock(const char* dock_task_id, uint32_t now) {
   uint8_t len = node_ == GRAPH_DOCK ? 1 : dijkstra(node_, GRAPH_DOCK, path, MAX_PATH_LEN);
   const char* why = !len                                         ? "no path to the dock"
                     : node_ != GRAPH_DOCK && passive_elevator_refuses(path, len)
-                        ? "the dock needs the elevator to go up (passive elevator)"
+                        ? "the dock needs the elevator to go up"
                         : nullptr;
   if (why) {
     if (!has_task() && dock_task_id[0]) {

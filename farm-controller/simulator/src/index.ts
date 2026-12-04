@@ -48,7 +48,7 @@ const BATTERY_CUTOFF_THRESHOLD = 5;
 /** Firmware CHARGE_COMPLETE_PCT */
 const CHARGE_COMPLETE_THRESHOLD = 80;
 /** Each jog drives for this long from receipt; a newer jog restarts it */
-const JOG_PULSE_MS = 500;
+const JOG_PULSE_MS = 400;
 /** The simulated Bluetooth controller connects this long after connect_controller */
 const CONTROLLER_CONNECT_MS = 2000;
 /** The simulated controller's battery level, fixed */

@@ -50,6 +50,14 @@ constexpr uint32_t WIFI_JOIN_TIMEOUT_MS = 8000;
 // WIFI_JOIN_BACKOFF_MS, so it can still drive the robot meanwhile.
 constexpr uint8_t WIFI_JOIN_FAILS_BEFORE_BACKOFF = 3;
 constexpr uint32_t WIFI_JOIN_BACKOFF_MS = 60000;
+// That's only while the controller is in use: untouched this long (or none
+// connected), WiFi comes first for WIFI_FIRST_MS after it's lost. No backoff,
+// and a failed join is retried after WIFI_FIRST_RETRY_MS, not WIFI_RETRY_MS,
+// so Bluetooth barely gets the radio back between tries. After that, the
+// usual spacing lets the controller back in, in case the network is gone.
+constexpr uint32_t WIFI_PAD_IDLE_MS = 10000;
+constexpr uint32_t WIFI_FIRST_MS = 30000;
+constexpr uint32_t WIFI_FIRST_RETRY_MS = 1000;
 constexpr uint32_t MQTT_RETRY_MIN_MS = 1000;    // reconnect backoff, doubles...
 constexpr uint32_t MQTT_RETRY_MAX_MS = 16000;   // ...up to this
 constexpr uint16_t MQTT_KEEPALIVE_S = 15;
@@ -309,7 +317,7 @@ constexpr float CHARGE_STALL_RISE_PCT = 1.0f;
 
 // ---- Manual control -----------------------------------------------------------------
 
-constexpr uint32_t JOG_PULSE_MS = 500;          // each jog drives this long from receipt
+constexpr uint32_t JOG_PULSE_MS = 400;          // each jog drives this long from receipt
 constexpr int16_t JOG_SPEED = 120;              // TBD: tune on the robot (0..255)
 constexpr uint32_t MANUAL_TIMEOUT_MS = 5000;    // leave manual after this long without input
 constexpr uint32_t NOTE_REPEAT_MS = 2000;       // the same nav note again within this isn't logged

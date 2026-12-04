@@ -309,6 +309,7 @@ void pad_task(void* /*param*/) {
     // shared radio from WiFi and keeps the controller's own radio awake,
     // draining its batteries.
     bool active = reported && (!centred || stop || resume);
+    if (active) g_pad_input_ms = millis();
     uint32_t since_probe_ms = millis() - last_probe_ms;
     bool due = active ? !probed_in_use || since_probe_ms >= PAD_ACTIVE_PROBE_MS
                       : since_probe_ms >= PAD_IDLE_PROBE_MS;
