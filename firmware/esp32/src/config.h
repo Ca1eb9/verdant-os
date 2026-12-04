@@ -294,9 +294,12 @@ constexpr uint32_t PAD_PULSE_MS = 250;
 // or straight away when the speed changes by PAD_SPEED_STEP.
 constexpr uint32_t PAD_DRIVE_INTERVAL_MS = 100;
 constexpr int16_t PAD_SPEED_STEP = 15;
-// A link check slower than this (they take about 20 ms): the stick has to be
-// centred again before it drives.
+// A link check slower than this (they take about 20 ms) while the stick or a
+// button is in use: the stick has to be centred again before it drives.
 constexpr uint32_t PAD_LINK_LOST_MS = 400;
+// Idle (stick centred, no button held) the link is only checked this often:
+// each check takes radio time from WiFi and the controller's batteries.
+constexpr uint32_t PAD_IDLE_PROBE_MS = 2000;
 // Looking for a controller takes radio time from WiFi, so the robot only looks
 // while it can't reach the Pi's broker (with no heartbeat, the only sign it's
 // on its own), or for PAD_CONNECT_WINDOW_MS after a connect_controller command.

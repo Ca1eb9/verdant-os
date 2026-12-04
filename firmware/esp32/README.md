@@ -310,7 +310,7 @@ anyone touching it. Then:
 ### Safety
 
 - **The stick only starts driving from the centre.** If it's already pushed when the controller connects, after **B**, or after the link stalled, let go first.
-- **Losing the controller.** A held stick sends nothing, and a dead controller takes about 3 s to show as disconnected (measured). So the task reads the controller's battery level every `PAD_LOOP_MS` and only acts on the stick after an answer. No answer, no drive: the robot stops when its last 250 ms drive pulse runs out.
+- **Losing the controller.** A held stick sends nothing, and a dead controller takes about 3 s to show as disconnected (measured). So while the stick is pushed or a button held, the task reads the controller's battery level every `PAD_LOOP_MS` and only acts on the stick after an answer. No answer, or one slower than `PAD_LINK_LOST_MS`, no drive: the robot stops when its last 250 ms drive pulse runs out. Idle (stick centred, nothing held) it reads it every `PAD_IDLE_PROBE_MS` (2 s): every read takes radio time from WiFi and keeps the controller's radio awake, which drains its batteries.
 - **Before the first tag.** The controller (and the dashboard's jog) drives the robot while it's `initializing` too (creeping for a tag, or after giving up), so it can be moved or bench-tested off the farm. When manual times out with no tag read, the robot stays `initializing` and halted; **A** (resume) starts the tag search again.
 
 ### One radio
