@@ -13,6 +13,17 @@
 
 namespace {
 
+// A passive elevator only carries the robot down from its top level: a route
+// that rides it any other way (up, or boarding below the top) would drive the
+// robot at an empty shaft. The orchestrator refuses such tasks too, but the
+// robot re-plans on its own: after manual control or a stop (it may have been
+// carried to another level), recovering from an error, and after charging.
+constexpr const char* PASSIVE_ELEVATOR_REFUSAL = "needs the elevator to go up (passive elevator)";
+
+bool passive_elevator_refuses(const NodeIndex* path, uint8_t len) {
+  return GRAPH_PASSIVE_ELEVATOR && needs_active_elevator(path, len);
+}
+
 bool is_dock_trip(RobotStatus s) {
   return s == RobotStatus::ReturningToDock || s == RobotStatus::Docking ||
          s == RobotStatus::Charging;
@@ -144,8 +155,11 @@ void NavCore::on_tag(NodeIndex node, uint32_t now) {
           return;
         }
       }
-      if (set_path(ctx_.path[ctx_.path_len - 1])) follow_path(now);
-      else go_idle("can't follow the path");
+      if (const char* why = set_path(ctx_.path[ctx_.path_len - 1])) {
+        go_idle(why == PASSIVE_ELEVATOR_REFUSAL ? why : "can't follow the path");
+      } else {
+        follow_path(now);
+      }
       break;
     }
     case RobotStatus::Manual:
@@ -390,6 +404,11 @@ void NavCore::navigate(const Command& cmd, uint32_t now) {
     emit_for(RobotEventType::TaskFailed, id, details);
     return;
   }
+  if (passive_elevator_refuses(path, len)) {
+    snprintf(details, sizeof(details), "%s %s", cmd.target_node, PASSIVE_ELEVATOR_REFUSAL);
+    emit_for(RobotEventType::TaskFailed, id, details);
+    return;
+  }
 
   // A new task leaves error (also one stopped or driven by hand meanwhile):
   // the Pi resolves its error alert on recovery.
@@ -464,11 +483,16 @@ void NavCore::return_to_dock(const char* dock_task_id, uint32_t now) {
     return;
   }
   NodeIndex path[MAX_PATH_LEN];
-  if (node_ != GRAPH_DOCK && !dijkstra(node_, GRAPH_DOCK, path, MAX_PATH_LEN)) {
+  uint8_t len = node_ == GRAPH_DOCK ? 1 : dijkstra(node_, GRAPH_DOCK, path, MAX_PATH_LEN);
+  const char* why = !len                                         ? "no path to the dock"
+                    : node_ != GRAPH_DOCK && passive_elevator_refuses(path, len)
+                        ? "the dock needs the elevator to go up (passive elevator)"
+                        : nullptr;
+  if (why) {
     if (!has_task() && dock_task_id[0]) {
-      emit_for(RobotEventType::TaskFailed, dock_task_id, "no path to the dock");
+      emit_for(RobotEventType::TaskFailed, dock_task_id, why);
     } else {
-      out_.note("ignored: no path to the dock");
+      out_.note(why);
     }
     return;
   }
@@ -605,14 +629,15 @@ uint8_t NavCore::command_path(const Command& cmd, NodeIndex goal, NodeIndex* out
   return len && out[len - 1] == goal ? len : 0;
 }
 
-bool NavCore::set_path(NodeIndex goal) {
+const char* NavCore::set_path(NodeIndex goal) {
   NodeIndex path[MAX_PATH_LEN];
   uint8_t len = dijkstra(node_, goal, path, MAX_PATH_LEN);
-  if (!len) return false;
+  if (!len) return "no path";
+  if (passive_elevator_refuses(path, len)) return PASSIVE_ELEVATOR_REFUSAL;
   memcpy(ctx_.path, path, len * sizeof(NodeIndex));
   ctx_.path_len = len;
   ctx_.path_index = 0;
-  return true;
+  return nullptr;
 }
 
 void NavCore::follow_path(uint32_t now) {
@@ -691,8 +716,8 @@ void NavCore::complete_task() {
 }
 
 void NavCore::go_to_task(uint32_t now) {
-  if (!set_path(ctx_.current.target)) {
-    go_idle("target unreachable");
+  if (const char* why = set_path(ctx_.current.target)) {
+    go_idle(why == PASSIVE_ELEVATOR_REFUSAL ? why : "target unreachable");
     return;
   }
   status_ = RobotStatus::EnRoute;
@@ -706,8 +731,8 @@ void NavCore::go_to_dock(uint32_t now) {
     redock();
     return;
   }
-  if (!set_path(GRAPH_DOCK)) {
-    go_idle("no path to the dock");
+  if (const char* why = set_path(GRAPH_DOCK)) {
+    go_idle(why == PASSIVE_ELEVATOR_REFUSAL ? why : "no path to the dock");
     return;
   }
   status_ = RobotStatus::ReturningToDock;

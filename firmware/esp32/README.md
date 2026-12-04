@@ -118,6 +118,7 @@ The robot has one drive motor and no encoder, so it never turns. It faces
 otherwise, until the next tag.
 
 - **Elevator:** it stays put for `ELEVATOR_WAIT_MS` per level (consecutive elevator edges are one ride), then drives off the opposite way to how it drove on, to the elevator tag on the last level.
+- **Passive elevator** (`passive_elevator` in `topology.json`, `GRAPH_PASSIVE_ELEVATOR` in the flash graph): every route it plans, its own re-plans included (leaving manual, resume, recovery, after charging), may only ride the elevator down from its top level. A route that would ride up fails the task instead, without moving: see [Passive elevator](../../docs/firmware-architecture.md#passive-elevator).
 - **Turns to the side** aren't supported yet: the robot stops with a fault.
 - **`creep`** drives forward at `CREEP_SPEED` until the first tag.
 

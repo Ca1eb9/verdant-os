@@ -1340,7 +1340,76 @@ static void test_fault_recovery() {
   CHECK(r3.status() == RobotStatus::Manual && r3.events.empty());
 }
 
+// The farm's elevator is passive (topology.json passive_elevator): it rests on
+// level 1 and only carries the robot down. A route may never ride it up, even
+// when the robot re-plans on its own.
+static void test_passive_elevator() {
+  CHECK(GRAPH_PASSIVE_ELEVATOR);
+  SCENARIO("passive elevator: a navigate up is refused");
+  Rig up;
+  up.boot_at("cp-01");
+  up.command(navigate("t1", "cp-11", TargetAction::Water, 1000));
+  CHECK(up.status() == RobotStatus::Idle && up.emitted({RobotEventType::TaskFailed}));
+  CHECK(up.motion.empty());
+
+  SCENARIO("passive elevator: down is fine");
+  Rig down;
+  down.boot_at("water-12");
+  down.command(navigate("t2", "cp-02", TargetAction::Water, 1000));
+  CHECK(down.status() == RobotStatus::EnRoute && down.events.empty());
+  Rig home;
+  home.boot_at("cp-11");
+  home.command(make(CommandType::ReturnToDock));
+  CHECK(home.status() == RobotStatus::ReturningToDock);
+
+  // The bug: a task on level 1, taken over by hand, carried down to level 0.
+  // Handing it back re-plans from level 0, which would ride up.
+  SCENARIO("passive elevator: carried down in manual, resume");
+  Rig r;
+  r.boot_at("water-12");
+  r.command(navigate("t3", "cp-11", TargetAction::Water, 1000));
+  CHECK(r.status() == RobotStatus::EnRoute);
+  r.command(jog(JogDirection::Forward));
+  CHECK(r.status() == RobotStatus::Manual);
+  r.tag("cp-01");
+  r.clear();
+  r.command(make(CommandType::Resume));
+  CHECK(r.status() == RobotStatus::Idle && r.task().empty());
+  CHECK(r.emitted({RobotEventType::TaskFailed}) && r.last_event().task_id == "t3");
+  for (const std::string& m : r.motion) CHECK(m.rfind("edge", 0) != 0);
+
+  SCENARIO("passive elevator: carried down in manual, timeout");
+  Rig t;
+  t.boot_at("water-12");
+  t.command(navigate("t4", "cp-11", TargetAction::Water, 1000));
+  t.command(jog(JogDirection::Forward));
+  t.tag("water-01");
+  t.clear();
+  t.advance(MANUAL_TIMEOUT_MS);
+  CHECK(t.status() == RobotStatus::Idle && t.emitted({RobotEventType::TaskFailed}));
+  for (const std::string& m : t.motion) CHECK(m.rfind("edge", 0) != 0);
+
+  SCENARIO("passive elevator: stopped, carried down, resume");
+  Rig st;
+  st.boot_at("water-12");
+  st.command(navigate("t5", "cp-11", TargetAction::Water, 1000));
+  st.command(make(CommandType::Stop));
+  CHECK(st.status() == RobotStatus::Stopped);
+  st.tag("cp-02");
+  st.clear();
+  st.command(make(CommandType::Resume));
+  CHECK(st.status() == RobotStatus::Idle && st.emitted({RobotEventType::TaskFailed}));
+  for (const std::string& m : st.motion) CHECK(m.rfind("edge", 0) != 0);
+}
+
 int main() {
+#ifdef PASSIVE_FARM
+  // The real farm graph, passive elevator and all
+  test_passive_elevator();
+  printf("nav_core_test (passive elevator): %s\n", failures ? "FAILED" : "passed");
+  return failures ? 1 : 0;
+#endif
+  CHECK(!GRAPH_PASSIVE_ELEVATOR);  // the farm with a two-way elevator (run.sh)
   test_boot();
   test_before_first_tag();
   test_task_cycle();
@@ -1389,8 +1458,29 @@ static void test_two_level_ride() {
   CHECK(two.edge_drive == EdgeDrive::ElevatorBackward);
 }
 
+// The ride check itself, step by step (this fixture isn't passive, so the
+// robot rides freely here; nav_helpers judges any path)
+static void test_needs_active_elevator() {
+  SCENARIO("needs_active_elevator");
+  auto rides = [](const char* from, const char* to) {
+    NodeIndex path[MAX_PATH_LEN];
+    uint8_t len = dijkstra(N(from), N(to), path, MAX_PATH_LEN);
+    CHECK(len > 0);
+    return needs_active_elevator(path, len);
+  };
+  CHECK(!rides("cp-22", "cp-01"));  // top to bottom
+  CHECK(!rides("cp-21", "cp-11"));  // top to middle
+  CHECK(rides("cp-11", "cp-01"));   // boards in the middle: the elevator waits at the top
+  CHECK(rides("cp-01", "cp-11"));   // up
+  CHECK(rides("cp-11", "cp-21"));   // up from the middle
+  CHECK(!rides("cp-01", "water-01"));  // no ride
+  CHECK(!rides("elev-1-L0", "cp-01"));  // leaving an elevator tag isn't a ride
+  CHECK(!rides("cp-01", "cp-01"));
+}
+
 int main() {
   test_two_level_ride();
+  test_needs_active_elevator();
   printf("nav_core_test (three levels): %s\n", failures ? "FAILED" : "passed");
   return failures ? 1 : 0;
 }

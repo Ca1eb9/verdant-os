@@ -105,3 +105,35 @@ bool compute_heading(NodeIndex from, NodeIndex to, Heading& out) {
 Turn compute_turn(Heading current, Heading desired) {
   return static_cast<Turn>(((int)desired - (int)current + 4) % 4);
 }
+
+namespace {
+
+bool is_elevator(NodeIndex n) { return n != NO_NODE && GRAPH_NODES[n].type == NodeType::Elevator; }
+
+bool same_shaft(NodeIndex a, NodeIndex b) {
+  return GRAPH_NODES[a].x == GRAPH_NODES[b].x && GRAPH_NODES[a].y == GRAPH_NODES[b].y;
+}
+
+// The highest level of the shaft `n` is in
+double shaft_top(NodeIndex n) {
+  double top = GRAPH_NODES[n].z;
+  for (NodeIndex i = 0; i < GRAPH_NODE_COUNT; i++) {
+    if (is_elevator(i) && same_shaft(i, n) && GRAPH_NODES[i].z > top) top = GRAPH_NODES[i].z;
+  }
+  return top;
+}
+
+}  // namespace
+
+bool needs_active_elevator(const NodeIndex* path, uint8_t len) {
+  for (uint8_t i = 1; i < len; i++) {
+    NodeIndex from = path[i - 1];
+    NodeIndex to = path[i];
+    if (!is_elevator(from) || !is_elevator(to) || GRAPH_NODES[to].z == GRAPH_NODES[from].z) continue;
+    if (GRAPH_NODES[to].z > GRAPH_NODES[from].z) return true;
+    bool descending = i >= 2 && is_elevator(path[i - 2]) &&
+                      GRAPH_NODES[path[i - 2]].z > GRAPH_NODES[from].z && same_shaft(path[i - 2], from);
+    if (!descending && GRAPH_NODES[from].z != shaft_top(from)) return true;
+  }
+  return false;
+}
