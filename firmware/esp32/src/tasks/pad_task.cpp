@@ -131,6 +131,7 @@ void pad_task(void* /*param*/) {
   uint32_t last_ok_ms = 0;
   PadAction last_logged = PadAction::None;
   uint32_t seen_requests = g_pad_connect_requests;
+  uint32_t seen_drops = g_pad_disconnect_requests;
   bool window_open = false;
   uint32_t window_opened_ms = 0;
   bool looking = false;
@@ -153,6 +154,25 @@ void pad_task(void* /*param*/) {
       } else {
         window_open = true;
         window_opened_ms = loop_ms;
+      }
+    }
+    // disconnect_controller from the dashboard: drop it, and stop looking.
+    // With the broker up (the command came through it) nothing looks again
+    // until the next connect_controller.
+    uint32_t drops = g_pad_disconnect_requests;
+    if (drops != seen_drops) {
+      seen_drops = drops;
+      window_open = false;
+      if (radio_on) {
+        // A found controller would be connected next: forget it too
+        stop_scanning();
+        XboxSeriesXControllerESP32_asukiaaa::advDevice = nullptr;
+      }
+      if (pad.isConnected()) {
+        LOG("pad", "disconnect_controller: disconnecting the controller");
+        for (NimBLEClient* client : NimBLEDevice::getConnectedClients()) client->disconnect();
+      } else {
+        LOG("pad", "disconnect_controller: no controller connected");
       }
     }
     if (window_open && (pad.isConnected() || loop_ms - window_opened_ms >= PAD_CONNECT_WINDOW_MS)) {

@@ -55,6 +55,7 @@ const char* to_wire(CommandType c) {
     case CommandType::ConnectController: return "connect_controller";
     case CommandType::ChargeComplete: return "charge_complete";
     case CommandType::ElevatorArrived: return "elevator_arrived";
+    case CommandType::DisconnectController: return "disconnect_controller";
     case CommandType::Drive: return "drive";  // robot-only, for the log
   }
   return "stop";
@@ -241,7 +242,7 @@ CommandParseResult parse_command_json(const char* json, size_t len, Command& out
   // command (required)
   JsonVariantConst cmd = o["command"];
   if (!cmd.is<const char*>()) return CommandParseResult::MissingCommand;
-  if (!from_wire(cmd.as<const char*>(), CommandType::Navigate, CommandType::ElevatorArrived,
+  if (!from_wire(cmd.as<const char*>(), CommandType::Navigate, CommandType::DisconnectController,
                  out.type))
     return CommandParseResult::UnknownCommand;
 

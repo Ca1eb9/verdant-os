@@ -299,6 +299,11 @@ one connects. The log says `looking for a controller (...)` and
 `stopped looking for a controller`; a window that finds nothing logs
 `no controller found`.
 
+**Disconnect RC** on the dashboard (`disconnect_controller`) drops a
+connected controller and ends a search (`disconnect_controller:
+disconnecting the controller`). With the broker up, the robot doesn't look
+again until the next **Connect to RC**.
+
 A controller counts as connected once it answers the robot (the robot reads
 its battery level), which is about when its logo stops blinking, without
 anyone touching it. Then:

@@ -218,6 +218,7 @@ From `farm/commands/local` (dashboard on the farm network) and
 | `clear_queue` | Needs a `robot_id`. Cancels every task queued for that robot (pinned to it, not yet assigned), each as `cancel` would, so the plant scheduler counts cleared care as given. Keeps a queued stop (use `resume`) and the assigned task (use `cancel`). Never sent to the robot: queued tasks aren't on it, and if it ever reports one, telemetry sends it `cancel`. The dashboard offers it on FarmNet only; the Supabase bridge and the remote route don't accept it yet |
 | `jog` | Only from `farm/commands/local` and for a known robot; sent straight to it, never queued |
 | `connect_controller` | Same as `jog`: the robot looks for its Bluetooth controller for 10 s |
+| `disconnect_controller` | Same as `jog`: the robot drops its Bluetooth controller |
 
 `immediate` is read from the message or from inside `command`.
 

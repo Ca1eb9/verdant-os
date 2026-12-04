@@ -593,13 +593,14 @@ function onRemoteCommand(raw: unknown, topic: string) {
   logs.ok(`command ${topic}`);
   const msg = raw;
 
-  // Jog (manual driving), connect_controller (the robot looks for its
-  // Bluetooth controller) and elevator_arrived (the robot may drive off the
-  // elevator): for an operator at the farm, so farm network only. Always
+  // Jog (manual driving), connect_controller and disconnect_controller (the
+  // robot looks for its Bluetooth controller, or drops it) and
+  // elevator_arrived (the robot may drive off the elevator): for an operator
+  // at the farm, so farm network only. Always
   // immediate, one robot, never queued. Jogs aren't logged: they repeat
   // while held.
   if (msg.command.command === "jog" || msg.command.command === "connect_controller" ||
-      msg.command.command === "elevator_arrived") {
+      msg.command.command === "disconnect_controller" || msg.command.command === "elevator_arrived") {
     const name = msg.command.command;
     if (topic !== TOPICS.commands.local) {
       console.log(`[REMOTE] ${name} rejected: only accepted from the farm network`);

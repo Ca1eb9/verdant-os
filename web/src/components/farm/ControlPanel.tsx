@@ -37,6 +37,7 @@ const MESSAGE_AT: Partial<Record<RobotCommand["command"], MessageAt>> = {
   navigate: "send",
   jog: "manual",
   connect_controller: "manual",
+  disconnect_controller: "manual",
 };
 const POLL_MS = 5_000;
 /**
@@ -88,6 +89,7 @@ const COMMAND_LABEL: Record<RobotCommand["command"], string> = {
   cancel: "Cancel task",
   jog: "Jog",
   connect_controller: "Connect to RC",
+  disconnect_controller: "Disconnect RC",
   elevator_arrived: "Elevator arrived",
   charge_complete: "Charge complete",
   clear_queue: "Clear queue",
@@ -346,6 +348,11 @@ export function ControlPanel({
       });
       setRcWait({ robotId: robot.id, until: Date.now() + RC_WINDOW_S * 1000 });
     });
+
+  // Telemetry's controller_connected turns false once it's dropped
+  const sendDisconnectRc = () =>
+    robot &&
+    send({ robot_id: robot.id, command: { command: "disconnect_controller", priority: "critical", immediate: true } });
 
   // The search ends when the controller connects, or with the robot's window
   useEffect(() => {
@@ -804,25 +811,27 @@ export function ControlPanel({
           </button>
         </span>
       )}
-      <span
-        className={styles.tip}
-        title={
-          !online
-            ? "The robot is offline."
-            : robot?.controllerConnected
-              ? "Its controller is already connected."
-              : `The robot looks for its controller for ${RC_WINDOW_S} s.`
-        }
-      >
-        <button
-          type="button"
-          className={styles.btn}
-          disabled={!online || busy || Boolean(robot?.controllerConnected) || rcWait !== null}
-          onClick={sendConnectRc}
+      {robot?.controllerConnected ? (
+        <span className={styles.tip} title={!online ? "The robot is offline." : "The robot drops its controller."}>
+          <button type="button" className={styles.btn} disabled={!online || busy} onClick={sendDisconnectRc}>
+            Disconnect RC
+          </button>
+        </span>
+      ) : (
+        <span
+          className={styles.tip}
+          title={!online ? "The robot is offline." : `The robot looks for its controller for ${RC_WINDOW_S} s.`}
         >
-          {rcWait ? "Looking for controller…" : "Connect to RC"}
-        </button>
-      </span>
+          <button
+            type="button"
+            className={styles.btn}
+            disabled={!online || busy || rcWait !== null}
+            onClick={sendConnectRc}
+          >
+            {rcWait ? "Looking for controller…" : "Connect to RC"}
+          </button>
+        </span>
+      )}
       {note("manual")}
     </section>
   ) : null;

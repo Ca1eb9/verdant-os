@@ -12,11 +12,11 @@ import { type RemoteCommand, TaskPriority, CommandSource } from "@farm/shared";
 const PRIORITIES = new Set<string>(Object.values(TaskPriority));
 const SOURCES = new Set<string>(Object.values(CommandSource));
 const COMMANDS = new Set([
-  "navigate", "return_to_dock", "stop", "resume", "cancel", "jog", "connect_controller", "charge_complete",
+  "navigate", "return_to_dock", "stop", "resume", "cancel", "jog", "connect_controller", "disconnect_controller", "charge_complete",
   "elevator_arrived",
 ]);
 /** Farm network only (AGENTS.md); the dashboard's route refuses them too */
-const LOCAL_ONLY = new Set(["jog", "connect_controller", "elevator_arrived"]);
+const LOCAL_ONLY = new Set(["jog", "connect_controller", "disconnect_controller", "elevator_arrived"]);
 const DIRECTIONS = new Set(["forward", "backward"]);
 const ACTIONS = new Set(["water", "grow", "harvest", "charge", "idle"]);
 

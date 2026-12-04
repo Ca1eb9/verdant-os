@@ -108,7 +108,7 @@ const robot = {
   jogDrivenMs: 0,
   /** Last jog received, for the manual timeout */
   lastJogAt: 0,
-  /** The simulated Bluetooth controller: connected after connect_controller, never drops */
+  /** The simulated Bluetooth controller: connected after connect_controller until disconnect_controller */
   controllerConnected: false,
 };
 
@@ -337,6 +337,13 @@ async function main() {
           console.log(`[RC] controller connected`);
           publishTelemetry();
         }, CONTROLLER_CONNECT_MS);
+        return;
+      }
+
+      if (cmd.command === "disconnect_controller") {
+        console.log(`[RC] disconnect_controller: ${robot.controllerConnected ? "disconnecting" : "no controller connected"}`);
+        robot.controllerConnected = false;
+        publishTelemetry();
         return;
       }
 

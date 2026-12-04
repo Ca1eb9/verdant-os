@@ -95,7 +95,8 @@ void NavCore::on_command(const Command& cmd, uint32_t now) {
     case CommandType::ReturnToDock: return_to_dock(cmd.task_id, now); break;
     case CommandType::Cancel: cancel(cmd.task_id); break;
     case CommandType::Jog: jog(cmd.direction, cmd.source == CommandSource::Controller, now); break;
-    case CommandType::ConnectController: break;  // comms hands it to the pad task
+    case CommandType::ConnectController:
+    case CommandType::DisconnectController: break;  // comms hands them to the pad task
     case CommandType::Drive: drive(cmd.speed, now); break;
     case CommandType::ChargeComplete: end_charge(now); break;
     case CommandType::ElevatorArrived:
