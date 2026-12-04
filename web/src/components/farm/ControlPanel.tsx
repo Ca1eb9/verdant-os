@@ -47,11 +47,11 @@ const POLL_MS = 5_000;
  */
 const COMMAND_SETTLE_MS = 2_000;
 /**
- * Resend while a jog button is held, well under the robot's 500 ms pulse: its
+ * Resend while a jog button is held, well under the robot's 400 ms pulse: its
  * WiFi power saving (needed alongside Bluetooth) can hold a message back for
  * 100-300 ms, and a late one lets the pulse run out mid-drive.
  */
-const JOG_REPEAT_MS = 150;
+const JOG_REPEAT_MS = 100;
 /** Same as MANUAL_TIMEOUT_MS on the robot: a session ends after this long without a jog */
 const MANUAL_TIMEOUT_S = 5;
 /** Same as PAD_CONNECT_WINDOW_MS on the robot: how long it looks for its controller */
@@ -839,7 +839,7 @@ export function ControlPanel({
           </div>
           <p className={styles.muted}>
             {canJog
-              ? `Hold to drive; the robot stops within half a second of letting go. After ${MANUAL_TIMEOUT_S} s without input, or on Resume, it takes back control${task ? ` and continues ${taskText}` : ""}.`
+              ? `Hold to drive; the robot stops within 0.4 s of letting go. After ${MANUAL_TIMEOUT_S} s without input, or on Resume, it takes back control${task ? ` and continues ${taskText}` : ""}.`
               : manualTitle}
           </p>
         </>

@@ -102,7 +102,7 @@ export interface RobotCommand {
   target_node?: string;
   action_at_target?: ActionAtTarget;
   duration_ms?: number;
-  /** jog only: the robot drives a fixed 500 ms pulse this way */
+  /** jog only: the robot drives a fixed 400 ms pulse this way */
   direction?: JogDirection;
   priority: TaskPriority;
   source: CommandSource;

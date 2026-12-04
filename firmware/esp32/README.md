@@ -234,7 +234,7 @@ These `config.h` settings are each logged at boot while off. Turn them back on b
 
 Motor check, wheels off the ground, with the serial monitor open (`motor` lines):
 
-1. Jog forward and backward from the dashboard or the controller: the wheel turns each way and, 500 ms after the last jog (250 ms after letting go of the stick), slows to a stop. The further the stick is pushed, the faster it turns.
+1. Jog forward and backward from the dashboard or the controller: the wheel turns each way and, 400 ms after the last jog (250 ms after letting go of the stick), slows to a stop. The further the stick is pushed, the faster it turns.
 2. Forward then backward straight away: it slows before reversing.
 3. Hand in front of the front sensor: a forward jog does nothing (`held off: obstacle`), a backward one still drives. Same at the rear, the other way round.
 4. An obstacle during a reversal holds it at 0 once it has slowed down.

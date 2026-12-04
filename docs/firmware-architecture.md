@@ -497,10 +497,10 @@ is on that tag, however it got there: it publishes `task_complete` there and
 then, so leaving manual or the stop doesn't drive it back. A task with work
 to do there is picked back up as below.
 
-- **Dashboard (`jog`):** each held button sends a `jog` every 150 ms, well
-  under the 500 ms pulse, so the robot drives smoothly while the button is held
-  even when WiFi power saving delays a message by a few hundred ms, and stops
-  within 500 ms of release, or of the messages stopping. Jogging is only
+- **Dashboard (`jog`):** each held button sends a `jog` every 100 ms, well
+  under the 400 ms pulse, so the robot drives smoothly while the button is held
+  even when WiFi power saving delays a message by up to 300 ms, and stops
+  within 400 ms of release, or of the messages stopping. Jogging is only
   offered on the farm network (the orchestrator rejects jogs that come through
   Supabase).
 - **Bluetooth controller:** the strongest override, since its operator is at
