@@ -198,6 +198,9 @@ size_t build_telemetry_json(const TelemetryMsg& m, const char* robot_id,
   if (!isnan(m.humidity_pct)) doc["humidity_pct"] = round1(m.humidity_pct);
   if (!isnan(m.light_lux)) doc["light_lux"] = round(m.light_lux);
   doc["controller_connected"] = m.controller_connected;
+  if (m.controller_connected && m.controller_battery_pct >= 0) {
+    doc["controller_battery_pct"] = m.controller_battery_pct;
+  }
 
   doc["timestamp"] = timestamp_ms;
   return finish(doc, out, cap);

@@ -70,6 +70,7 @@ static void test_outbound(const std::string& out_dir) {
   CHECK(strstr(buf, "\"timestamp\":123456"));
   CHECK(!strstr(buf, "temperature_c"));
   CHECK(strstr(buf, "\"controller_connected\":false"));
+  CHECK(!strstr(buf, "controller_battery_pct"));
   printf("  telemetry: %s\n", buf);
   write_file(out_dir + "/telemetry_basic.json", buf);
 
@@ -80,10 +81,12 @@ static void test_outbound(const std::string& out_dir) {
   t.humidity_pct = 61.0f;
   t.light_lux = 412.6f;
   t.controller_connected = true;
+  t.controller_battery_pct = 82;
   n = build_telemetry_json(t, "robot-1", ts, buf, sizeof(buf));
   CHECK(n > 0);
   CHECK(strstr(buf, "\"obstacle_cm\":null"));
   CHECK(strstr(buf, "\"controller_connected\":true"));
+  CHECK(strstr(buf, "\"controller_battery_pct\":82"));
   CHECK(strstr(buf, "\"light_lux\":413"));
   printf("  telemetry: %s\n", buf);
   write_file(out_dir + "/telemetry_full.json", buf);

@@ -177,7 +177,10 @@ robot nor the orchestrator acts on them. The robot has no light sensor, so it
 never sends `light_lux`. `controller_connected` says whether its Bluetooth
 controller is connected; telemetry goes out at once when it changes, so the
 dashboard can confirm **Connect to RC**. It's optional in the contract, for
-firmware that doesn't send it.
+firmware that doesn't send it. `controller_battery_pct` (0–100) is the
+controller's battery level, from the reads the pad task already makes to check
+the link; it's only sent while a controller is connected and has answered one.
+The dashboard shows it after **Connected**.
 
 Event:
 

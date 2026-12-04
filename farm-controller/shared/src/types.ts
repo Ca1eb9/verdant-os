@@ -117,6 +117,8 @@ export interface RobotTelemetry {
   light_lux?: number;
   /** Its Bluetooth controller is connected; missing from firmware that doesn't report it */
   controller_connected?: boolean;
+  /** The controller's battery level, 0-100; only while connected, once it has answered */
+  controller_battery_pct?: number;
   timestamp: number;
 }
 

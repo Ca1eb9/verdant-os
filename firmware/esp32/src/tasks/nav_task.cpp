@@ -304,6 +304,7 @@ void nav_task(void* /*param*/) {
       t.humidity_pct = sensors.humidity_pct;
       t.light_lux = NAN;  // no light sensor on the robot
       t.controller_connected = controller;  // sent at once on a change: the dashboard confirms it
+      t.controller_battery_pct = controller ? g_pad_battery_pct : -1;
       // Full only while comms is offline, when telemetry is discarded anyway.
       xQueueSend(g_telemetry_queue, &t, 0);
       if (changed) LOG("nav", "%s at %s, task '%s'", to_wire(t.status), t.current_node, t.task_id);

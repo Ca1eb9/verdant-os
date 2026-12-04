@@ -49,6 +49,8 @@ const CHARGE_COMPLETE_THRESHOLD = 80;
 const JOG_PULSE_MS = 500;
 /** The simulated Bluetooth controller connects this long after connect_controller */
 const CONTROLLER_CONNECT_MS = 2000;
+/** The simulated controller's battery level, fixed */
+const CONTROLLER_BATTERY_PCT = 82;
 const MANUAL_TICK_MS = 100;
 /** Manual control ends by itself after this long without a jog */
 const MANUAL_TIMEOUT_MS = 5000;
@@ -189,6 +191,7 @@ function buildTelemetry(): RobotTelemetry {
     humidity_pct: Math.round(fakeHumidity() * 10) / 10,
     light_lux: Math.round(fakeLightLux()),
     controller_connected: robot.controllerConnected,
+    ...(robot.controllerConnected ? { controller_battery_pct: CONTROLLER_BATTERY_PCT } : {}),
     timestamp: Date.now(),
   };
 }

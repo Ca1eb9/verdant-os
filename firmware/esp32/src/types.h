@@ -200,6 +200,7 @@ struct TelemetryMsg {
   float humidity_pct;             // NAN -> field omitted
   float light_lux;                // NAN -> field omitted
   bool controller_connected;      // the Bluetooth controller is connected (g_pad_connected)
+  int8_t controller_battery_pct;  // its battery level (g_pad_battery_pct); -1 -> field omitted
 };
 
 // ---- nav task -> comms task (g_event_queue) ----------------------------------
@@ -259,6 +260,9 @@ extern volatile uint32_t g_pad_disconnect_requests;
 // connected or not, and millis() of the last change. 0 = never.
 extern volatile bool g_pad_connected;
 extern volatile uint32_t g_pad_link_changed_ms;
+// The connected controller's battery level, 0-100, from its link checks (pad
+// task writes, telemetry reads). -1 = not known: none connected, or no answer yet.
+extern volatile int8_t g_pad_battery_pct;
 // A WiFi join the comms task is starting, its network found by a scan (comms
 // writes): Bluetooth gives up the radio until it ends. g_pad_radio_on (pad
 // task writes) says whether Bluetooth is still running.
