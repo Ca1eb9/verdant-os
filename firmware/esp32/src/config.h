@@ -249,7 +249,7 @@ constexpr int16_t APPROACH_SPEED = 60;              // (0..255)
 // Backing onto the dock, from its tag until the charge contact (docking only;
 // the elevator approach and the slow zone use APPROACH_SPEED). It brakes at
 // once on the contact, so faster means a harder stop on the pads.
-constexpr int16_t DOCK_SPEED = 60;                  // (0..255)
+constexpr int16_t DOCK_SPEED = 55;                  // (0..255)
 static_assert(DOCK_SPEED > 0 && DOCK_SPEED <= 255, "DOCK_SPEED must be 1..255");
 constexpr float ELEVATOR_STOP_CM = 2.0f;            // stop this close to the elevator's end wall
 constexpr uint32_t APPROACH_TIMEOUT_MS = 10000;     // not there after this long driving: error
@@ -297,7 +297,7 @@ constexpr bool BATTERY_FAILSAFE = true;
 // The charging diode (docs/wiring/robot.md) drops ~0.4 V, so the dock tops
 // the pack out around 12.2-12.3 V, 83-86% of a full 12.73 V. Set a few
 // points below the dock's measured ceiling, or charging never completes.
-constexpr float CHARGE_COMPLETE_PCT = 80.0f;
+constexpr float CHARGE_COMPLETE_PCT = 83.0f;
 // Knocked off the charger, or its charge stalled, at or above this: done
 // charging, carry on as after charge_complete. Below it, back onto the dock
 // again (knocked off) or stay on the charger (stalled).
