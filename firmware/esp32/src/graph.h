@@ -40,3 +40,6 @@ extern const uint8_t GRAPH_NODE_COUNT;
 extern const GraphEdge GRAPH_EDGES[];
 extern const uint16_t GRAPH_EDGE_COUNT;
 extern const NodeIndex GRAPH_DOCK;
+// topology.json "passive_elevator": the elevator rests on its top level and
+// only carries a robot down, so a route may ride it only from the top
+extern const bool GRAPH_PASSIVE_ELEVATOR;

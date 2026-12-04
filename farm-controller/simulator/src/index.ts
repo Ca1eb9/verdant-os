@@ -25,6 +25,8 @@ import {
   TOPICS,
   buildGraph,
   dijkstra,
+  isPassiveElevator,
+  needsActiveElevator,
   computeHeading,
   createMqttClient,
   type TypedMqttClient,
@@ -62,6 +64,11 @@ const topology: FarmTopology = JSON.parse(
 );
 const graph = buildGraph(topology);
 const DOCK_NODE = topology.nodes.find((n) => n.type === "dock")!.id;
+// Like the robot (GRAPH_PASSIVE_ELEVATOR): never plan a ride up a passive
+// elevator, whoever asked for the route
+const passiveElevator = isPassiveElevator(topology);
+const drivable = (route: string[] | null): route is string[] =>
+  route !== null && !(passiveElevator && needsActiveElevator(graph, route));
 /**
  * The robot has a single drive motor, so it never turns: it faces away from
  * the dock (so it backs onto the charger) and drives backward to go the
@@ -242,7 +249,7 @@ function followablePath(path: string[], targetNode: string): string[] | null {
 function startNavigation(targetNode: string, path?: string[]): boolean {
   const route = (path && followablePath(path, targetNode)) ??
     dijkstra(graph, robot.currentNodeId, targetNode);
-  if (!route || route.length < 1) return false;
+  if (!drivable(route) || route.length < 1) return false;
   robot.path = route;
   robot.pathIndex = 0;
   robot.targetNode = targetNode;
@@ -261,7 +268,7 @@ const ON_TASK = [RobotStatus.EN_ROUTE, RobotStatus.WORKING];
 function startReturnToDock(dockTaskId?: string) {
   if (DOCK_TRIP.includes(robot.status)) return;
   const path = dijkstra(graph, robot.currentNodeId, DOCK_NODE);
-  if (!path) {
+  if (!drivable(path)) {
     if (!robot.taskId && dockTaskId) {
       publishEvent(RobotEventType.TASK_FAILED, "no path to the dock", dockTaskId);
     }
@@ -524,7 +531,7 @@ function handleIdle() {
     const target = randomNodeOfType("water");
     if (target) {
       const path = dijkstra(graph, robot.currentNodeId, target);
-      if (path && path.length > 1) {
+      if (drivable(path) && path.length > 1) {
         robot.path = path;
         robot.pathIndex = 0;
         robot.targetNode = target;
@@ -539,7 +546,7 @@ function handleIdle() {
     const target = randomNodeOfType("checkpoint");
     if (target) {
       const path = dijkstra(graph, robot.currentNodeId, target);
-      if (path && path.length > 1) {
+      if (drivable(path) && path.length > 1) {
         robot.path = path;
         robot.pathIndex = 0;
         robot.targetNode = target;
@@ -729,7 +736,14 @@ function resumeFromStop() {
   // manual control may have moved it while stopped: re-plan unless still working at the target
   else if (paused && ON_TASK.includes(paused) && robot.targetNode &&
            !(paused === RobotStatus.WORKING && robot.currentNodeId === robot.targetNode)) {
-    startNavigation(robot.targetNode);
+    // Moved where the task can't be driven to (e.g. carried below a passive
+    // elevator): idle never holds a task
+    if (!startNavigation(robot.targetNode)) {
+      if (robot.taskId) publishEvent(RobotEventType.TASK_FAILED, `can't reach ${robot.targetNode}`);
+      robot.taskId = null;
+      robot.status = RobotStatus.IDLE;
+      robot.path = [];
+    }
   }
   else robot.status = paused ?? RobotStatus.IDLE;
   // the action timer doesn't run while stopped

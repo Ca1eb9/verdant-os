@@ -68,6 +68,9 @@ edges.forEach((e, i) => {
     fail(`edge ${i}: bidirectional must be true or false`);
 });
 
+// Anything but missing or false counts as passive, as on the Pi (isPassiveElevator)
+const passive = topology.passive_elevator !== undefined && topology.passive_elevator !== false;
+
 // JSON.stringify gives valid C string literals for these ASCII ids.
 const str = (s) => JSON.stringify(s);
 // Always a double literal: "1" -> "1.0", "1e+21" and "0.5" unchanged.
@@ -98,6 +101,9 @@ ${edges
 const uint16_t GRAPH_EDGE_COUNT = ${edges.length};
 
 const NodeIndex GRAPH_DOCK = ${index.get(docks[0].id)};  // ${docks[0].id}
+
+// topology.json "passive_elevator": the elevator rests on its top level and only carries robots down
+const bool GRAPH_PASSIVE_ELEVATOR = ${passive};
 
 // A planned path visits each node at most once.
 static_assert(${nodes.length} <= MAX_PATH_LEN, "topology has more nodes than MAX_PATH_LEN in types.h");

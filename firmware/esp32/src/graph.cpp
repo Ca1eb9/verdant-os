@@ -35,5 +35,8 @@ const uint16_t GRAPH_EDGE_COUNT = 8;
 
 const NodeIndex GRAPH_DOCK = 0;  // dock-1
 
+// topology.json "passive_elevator": the elevator rests on its top level and only carries robots down
+const bool GRAPH_PASSIVE_ELEVATOR = true;
+
 // A planned path visits each node at most once.
 static_assert(9 <= MAX_PATH_LEN, "topology has more nodes than MAX_PATH_LEN in types.h");

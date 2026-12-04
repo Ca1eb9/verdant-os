@@ -169,7 +169,10 @@ class NavCore {
   RobotStatus paused_or_current() const;
   void clear_task(TaskSpec& t);
   uint8_t command_path(const Command& cmd, NodeIndex goal, NodeIndex* out) const;
-  bool set_path(NodeIndex goal);
+  // Plans a route to goal from the current node, for follow_path. NoPath:
+  // there's none; PassiveElevator: the only one rides a passive elevator up.
+  enum class Plan : uint8_t { Ok, NoPath, PassiveElevator };
+  Plan set_path(NodeIndex goal);
   EdgeDrive edge_drive(NodeIndex from, NodeIndex to) const;
   void follow_path(uint32_t now);
   void arrive(uint32_t now);

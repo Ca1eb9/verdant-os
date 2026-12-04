@@ -31,5 +31,12 @@ uint8_t dijkstra(NodeIndex start, NodeIndex goal, NodeIndex* out, uint8_t cap);
 // for a move with no x/y change (elevator): the heading doesn't change.
 bool compute_heading(NodeIndex from, NodeIndex to, Heading& out);
 
+// needsActiveElevator(): the path rides the elevator in a way a passive one
+// can't (it rests on the top level of its shaft and only carries a robot
+// down). Each step between two elevator nodes is judged on its own: up is
+// refused; level is a crossing between shafts, not a ride; down must start
+// at the top of its shaft or carry on a descent in the same shaft.
+bool needs_active_elevator(const NodeIndex* path, uint8_t len);
+
 // computeTurn(): turn needed to face `desired` when facing `current`.
 Turn compute_turn(Heading current, Heading desired);

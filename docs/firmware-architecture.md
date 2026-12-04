@@ -330,6 +330,33 @@ Change both together: a robot with the flag and a dashboard without it leaves
 the robot on the elevator with no button to release it. With both off, the
 ride is timed by `ELEVATOR_WAIT_MS`.
 
+### Passive elevator
+
+With `"passive_elevator": true` in `topology.json` (`GRAPH_PASSIVE_ELEVATOR` in
+the generated flash graph), the elevator rests on its top level and only
+carries a robot down, returning up once it gets off. The robot never drives a
+route that rides it any other way: up, or boarding below the top of its shaft
+(`needs_active_elevator()` in `utils/nav_helpers`, mirroring
+`needsActiveElevator()` in `navigation.ts`). The orchestrator refuses such
+tasks too, but the robot re-plans on its own, so it checks every route it
+plans:
+
+- `navigate` (its own route or the orchestrator's path): `task_failed`, and
+  it stays as it was.
+- Re-planning a task it holds: leaving `manual` (resume or the timeout),
+  `resume` after a stop, recovering from an error, carrying on after charging,
+  or a tag off its path. It may have been carried to another level meanwhile.
+  `task_failed` and `idle` (for a kept task too), without moving.
+- `return_to_dock` and the forced return to the dock: ignored (or
+  `task_failed` for a dock task), so it stays put rather than drive at an
+  empty shaft. Riding down to the dock is allowed, so this only happens on a
+  level below the top that isn't the dock's.
+
+The event's detail names what was refused: `cp-11 needs the elevator to go up
+(passive elevator)` for a `navigate`, `the dock needs the elevator to go up
+(passive elevator)` for a dock trip, and `needs the elevator to go up (passive
+elevator)` for a task it re-plans.
+
 ### ToF approach
 
 The robot slows to `APPROACH_SPEED` once the obstacle sensor on the side it's

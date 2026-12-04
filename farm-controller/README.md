@@ -238,8 +238,12 @@ npm run orch
   with a warning if the robot has moved so its route would ride wrongly, and
   skips a `robot_plants` entry that needs it either way. Riding down, e.g. to
   the dock, is fine. The dashboard reads the same key from the topology and
-  won't send those targets. The robot isn't involved: it only drives routes
-  it's given. A change needs an orchestrator restart.
+  won't send those targets. The robot enforces it too, from the same key in
+  its flash graph, because it re-plans on its own (after manual control, a
+  stop, an error and charging); see "Passive elevator" in
+  [docs/firmware-architecture.md](../docs/firmware-architecture.md#passive-elevator).
+  A change needs an orchestrator restart, and `node tools/gen_graph.mjs` and
+  a reflash for the robots.
 - The plant scheduler queues water and grow tasks for each robot in
   `robot_plants` ([state machine](orchestrator/docs/state-machine.md#6-plant-scheduler), section 6).
 - Each robot's retained state (`farm/robot/{id}/state`) also carries
