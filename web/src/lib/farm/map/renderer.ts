@@ -160,8 +160,10 @@ export interface RendererOptions {
 interface RobotAnim {
   x: number;
   y: number;
-  queue: { x: number; y: number }[];
+  queue: { x: number; y: number; nodeId: string }[];
   anim: boolean;
+  /** The node the running animation ends on */
+  animTo: string | null;
   nodeId: string | null;
   /** Reported node is outside the aisle being viewed */
   hidden: boolean;
@@ -352,7 +354,7 @@ export class FarmRenderer {
       let st = this.robotState.get(robot.id);
 
       if (!st || snap || (st.hidden && slot)) {
-        st = { x: slot?.x ?? 0, y: slot?.y ?? 0, queue: [], anim: false, nodeId: robot.nodeId, hidden: !slot };
+        st = { x: slot?.x ?? 0, y: slot?.y ?? 0, queue: [], anim: false, animTo: null, nodeId: robot.nodeId, hidden: !slot };
         this.robotState.set(robot.id, st);
         continue;
       }
@@ -364,16 +366,20 @@ export class FarmRenderer {
       }
       if (st.nodeId === robot.nodeId) continue;
 
-      // node changed: drive along the graph path between the two nodes
-      const from = st.nodeId;
+      // Node changed: drive along the graph path to it, from where the drawing
+      // is headed now. It replaces what's left to draw, so updates that came
+      // faster than the animation (or while the tab was hidden) don't replay
+      // every node: the latest route is all that's shown.
+      const from = st.anim ? st.animTo : st.nodeId;
       st.nodeId = robot.nodeId;
       const path = from && robot.nodeId ? dijkstra(input.graph, from, robot.nodeId) : null;
       const hops = (path ?? [robot.nodeId as string]).slice(path ? 1 : 0);
+      st.queue = [];
       for (const id of hops) {
         const s = this.slotInView(id);
-        if (s) st.queue.push({ x: s.x, y: s.y });
+        if (s) st.queue.push({ x: s.x, y: s.y, nodeId: id });
       }
-      if (!st.queue.length) st.queue.push({ x: slot.x, y: slot.y });
+      if (!st.queue.length && from !== robot.nodeId) st.queue.push({ x: slot.x, y: slot.y, nodeId: robot.nodeId as string });
       this.processQueue(robot.id);
     }
     for (const id of [...this.robotState.keys()]) if (!seen.has(id)) this.robotState.delete(id);
@@ -388,6 +394,7 @@ export class FarmRenderer {
       this.drawRobots();
       return;
     }
+    st.animTo = next.nodeId;
     this.animTo(id, next.x, next.y, () => {
       if (st.queue.length) window.setTimeout(() => this.processQueue(id), 200);
       else this.drawRobots();
