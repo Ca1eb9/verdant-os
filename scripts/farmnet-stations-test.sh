@@ -56,7 +56,7 @@ cat > "$FAKE/bin/msub" <<'FAKESUB'
 line=$(head -n 1 "$FAKE/requests"); sed -i 1d "$FAKE/requests"
 [[ -n $line ]] || exit 27
 cat "$FAKE/late" >> "$FAKE/stations"
-echo "$line"
+printf '%b\n' "$line"  # \n in a request: one payload of several lines
 FAKESUB
 cat > "$FAKE/bin/mpub" <<'FAKEPUB'
 #!/usr/bin/env bash
@@ -73,6 +73,7 @@ check "a request checks now and reports what went" "$(asked '{"id":"req-1"}')" '
 : > "$FAKE/late"
 check "nothing stale: it reports 0" "$(asked '{"id":"req-2"}')" '{"id":"req-2","dropped":0} '
 check "an id that could break the JSON isn't echoed" "$(asked '{"id":"bad\"id"}')" ""
+check "a payload of several lines isn't echoed" "$(asked '{"id":"a"}\n{"id":"b"}')" ""
 check "no request, no report" "$(asked '')" ""
 
 echo "missing tools"

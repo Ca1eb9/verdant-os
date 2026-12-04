@@ -248,7 +248,9 @@ export function createLocalSource(url: string, apiUrl?: string): FarmDataSource 
     }
     if (topic === TOPICS.wifi.stationsCleared) {
       if (!isStationsCleared(msg)) return ignore(topic);
-      stationRequests.get(msg.id)?.(msg.dropped);
+      // Any answer settles every request waiting: the Pi misses a request sent
+      // while it's checking, and a check just done covers that one too
+      [...stationRequests.values()].forEach((settle) => settle(msg.dropped));
       return;
     }
     if (topic === TOPICS.alertsClear) {

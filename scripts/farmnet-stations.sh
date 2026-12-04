@@ -73,11 +73,15 @@ wait_round() {
   local payload code
   request=
   if (( mqtt )); then
-    payload=$("$MQTT_SUB" -h localhost -t "$REQUEST_TOPIC" -C 1 -W "$CHECK_S" 2>/dev/null)
+    # -R: a retained request (anyone on FarmNet can leave one) would otherwise
+    # arrive at every subscribe and keep the checks running back to back
+    payload=$("$MQTT_SUB" -h localhost -t "$REQUEST_TOPIC" -C 1 -R -W "$CHECK_S" 2>/dev/null)
     code=$?
     if (( code == 0 )); then
       # Only an id of these characters is echoed back, so it can't break the JSON
       request=$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]\{1,64\}\)".*/\1/p' <<< "$payload")
+      # A payload of several lines could give several ids
+      [[ $request =~ ^[A-Za-z0-9_-]{1,64}$ ]] || request=
       [[ -n $request ]] || log "ignored a request without an id"
       return
     fi
