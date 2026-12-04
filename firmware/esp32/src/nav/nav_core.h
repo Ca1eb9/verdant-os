@@ -186,6 +186,9 @@ class NavCore {
   void resume_kept(uint32_t now);
   void resume_paused(uint32_t now);
   void continue_from(RobotStatus from, uint32_t now);
+  // Its task's target read while driven by hand or stopped, with nothing to
+  // do there: done, without leaving manual or the stop.
+  void reach_by_hand();
   void go_idle(const char* details);
   void exit_manual(bool timed_out, uint32_t now);
 

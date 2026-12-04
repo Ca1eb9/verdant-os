@@ -75,6 +75,7 @@ stateDiagram-v2
     manual --> DockTrip : resume or timeout - was on a dock trip
     manual --> stopped : timeout - was stopped
     manual --> idle : no task, or target<br/>unreachable [task_failed]
+    manual --> manual : target of a task with no<br/>duration read [task_complete]
 
     OnTask --> error : missed tag or fault [error] - task kept
     DockTrip --> error : fault [error], e.g. no charge contact<br/>at the dock (can't charge)

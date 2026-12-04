@@ -49,9 +49,10 @@ static bool emitted_before_transition(RobotEventType type, RobotStatus s) {
     case RobotEventType::Arrived:
       return s == RobotStatus::EnRoute || s == RobotStatus::ReturningToDock;
     case RobotEventType::TaskStarted: return s == RobotStatus::EnRoute;
-    case RobotEventType::TaskComplete:
+    case RobotEventType::TaskComplete:  // manual, stopped: its target reached by hand
       return s == RobotStatus::Working || s == RobotStatus::Docking ||
-             s == RobotStatus::ReturningToDock;
+             s == RobotStatus::ReturningToDock || s == RobotStatus::Manual ||
+             s == RobotStatus::Stopped;
     case RobotEventType::DockConnected:  // a bench charge (charge_sense_always)
       return s == RobotStatus::Docking || s == RobotStatus::Idle || s == RobotStatus::Stopped ||
              s == RobotStatus::Initializing;
@@ -1153,6 +1154,41 @@ static void test_manual() {
   CHECK(r.status() == RobotStatus::Working);
   r.advance(1);
   CHECK(r.status() == RobotStatus::Idle);
+
+  // Driven onto the target of a task with nothing to do there: done on the
+  // tag, still in manual, and leaving manual doesn't drive it back.
+  Rig h;
+  h.boot_at("dock-1");
+  h.command(navigate("g1", "water-01", TargetAction::Idle, 0));
+  h.tag("cp-01");
+  h.command(jog(JogDirection::Forward));
+  h.clear();
+  h.tag("water-01");
+  CHECK(h.emitted({RobotEventType::TaskComplete}));
+  CHECK(h.status() == RobotStatus::Manual && h.task().empty() && h.last_completed() == "g1");
+  h.tag("cp-02");  // driven past it
+  h.clear();
+  h.advance(MANUAL_TIMEOUT_MS);
+  CHECK(h.status() == RobotStatus::Idle && h.events.empty() && h.last_motion() == "halt");
+  // The same pushed by hand while stopped; resume doesn't go back.
+  h.command(navigate("g2", "water-01", TargetAction::Idle, 0));
+  h.command(make(CommandType::Stop));
+  h.clear();
+  h.tag("water-01");
+  CHECK(h.emitted({RobotEventType::TaskComplete}));
+  CHECK(h.status() == RobotStatus::Stopped && h.last_completed() == "g2");
+  h.tag("cp-01");
+  h.command(make(CommandType::Resume));
+  CHECK(h.status() == RobotStatus::Idle && h.node() == "cp-01");
+  // Work to do there: passing over it by hand doesn't count, it goes back.
+  h.command(navigate("w1", "water-01", TargetAction::Water, 1000));
+  h.command(jog(JogDirection::Forward));
+  h.clear();
+  h.tag("water-01");
+  h.tag("cp-02");
+  CHECK(h.events.empty() && h.task() == "w1");
+  h.advance(MANUAL_TIMEOUT_MS);
+  CHECK(h.status() == RobotStatus::EnRoute && h.last_motion() == "edge cp-02>water-01");
 
   // From stopped: a timeout gives it back stopped; resume continues the task.
   r.command(navigate("t2", "dock-1", TargetAction::Water, 1000));

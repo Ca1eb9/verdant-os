@@ -673,6 +673,16 @@ function handleManual() {
   robot.battery = Math.max(0, robot.battery - BATTERY_DRAIN_PER_MOVE);
   checkBatteryThresholds();
   console.log(`[JOG] ${robot.jogDirection} ${here.id} -> ${next.id} battery=${robot.battery.toFixed(1)}%`);
+  // A task with nothing to do at its target is done once the robot is on it,
+  // however it got there (firmware NavCore::reach_by_hand)
+  if (robot.taskId && !robot.dockTask && robot.targetNode === next.id && robot.actionDurationMs === 0) {
+    publishEvent(RobotEventType.TASK_COMPLETE, `${robot.currentAction} at ${next.id}, by hand`);
+    console.log(`[DONE] ${robot.taskId} reached by hand at ${next.id}`);
+    robot.lastCompletedTaskId = robot.taskId;
+    robot.taskId = null;
+    robot.targetNode = null;
+    robot.currentAction = "idle";
+  }
 }
 
 /**
