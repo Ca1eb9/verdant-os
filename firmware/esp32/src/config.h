@@ -208,8 +208,9 @@ constexpr uint32_t MISSED_TAG_TIMEOUT_MS = 5000;   // no next tag this long whil
 // MISSED_TAG_TIMEOUT_MS past a missed tag, so it stops sooner: cp-02 heading
 // east, cp-11 heading east, water-12 heading west and the dock. Measure it: the
 // time at CRUISE_SPEED from the tag before the end to the edge of the track,
-// minus a margin. TBD: measure on the real farm.
-constexpr uint32_t MISSED_TAG_END_TIMEOUT_MS = 2500;
+// minus a margin; the dock edge ends in the slow zone, at APPROACH_SPEED.
+// Until measured, the same as anywhere else. TBD: measure on the real farm.
+constexpr uint32_t MISSED_TAG_END_TIMEOUT_MS = MISSED_TAG_TIMEOUT_MS;
 // Re-plans allowed in one trip (a tag off the path, e.g. past a missed
 // target). One more is the target missed again on the way back: a missed tag
 // error instead of driving back and forth past it.

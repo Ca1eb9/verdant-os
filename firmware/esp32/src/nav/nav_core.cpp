@@ -682,8 +682,10 @@ void NavCore::follow_path(uint32_t now) {
       (GRAPH_NODES[from].type == NodeType::Elevator || GRAPH_NODES[to].type == NodeType::Elevator)) {
     out_.halt();
     char note[EVENT_DETAILS_LEN];
-    snprintf(note, sizeof(note), "waiting at %s: drive it %s the elevator by hand", GRAPH_NODES[from].id,
-             GRAPH_NODES[from].type == NodeType::Elevator ? "off" : "onto");
+    bool on = GRAPH_NODES[from].type == NodeType::Elevator;
+    bool ride = on && GRAPH_NODES[to].type == NodeType::Elevator;
+    snprintf(note, sizeof(note), "waiting at %s: %s by hand", GRAPH_NODES[from].id,
+             ride ? "ride the elevator down, then drive it off" : on ? "drive it off the elevator" : "drive it onto the elevator");
     out_.note(note);
     return;
   }
