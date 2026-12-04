@@ -841,7 +841,7 @@ export function ControlPanel({
           </div>
           <p className={styles.muted}>
             {canJog
-              ? `Hold to drive; the robot stops within half a second of letting go. After ${MANUAL_TIMEOUT_S} s without input, or on Resume, it takes back control${task ? ` and continues ${taskText}` : ""}.`
+              ? `Hold to drive; the robot stops within half a second of letting go. After ${MANUAL_TIMEOUT_S} s without input, or on Resume, it takes back control and carries on with what it was doing.`
               : manualTitle}
           </p>
         </>

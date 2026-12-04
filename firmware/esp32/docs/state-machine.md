@@ -69,7 +69,7 @@ stateDiagram-v2
     OnTask --> manual : jog or Bluetooth input - task kept
     stopped --> manual : jog or Bluetooth input
     error --> manual : jog or Bluetooth input
-    DockTrip --> manual : Bluetooth input
+    DockTrip --> manual : jog or Bluetooth input
     manual --> manual : jog or input - drive 500 ms
     manual --> OnTask : resume or timeout - re-plan from<br/>current_node and continue the task
     manual --> DockTrip : resume or timeout - was on a dock trip
