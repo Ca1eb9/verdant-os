@@ -825,7 +825,7 @@ export function ControlPanel({
               aria-pressed={jogging === "backward"}
               {...holdProps("backward")}
             >
-              ◀ Back
+              Back
             </button>
             <button
               type="button"
@@ -834,7 +834,7 @@ export function ControlPanel({
               aria-pressed={jogging === "forward"}
               {...holdProps("forward")}
             >
-              Forward ▶
+              Forward
             </button>
           </div>
           <p className={styles.muted}>
