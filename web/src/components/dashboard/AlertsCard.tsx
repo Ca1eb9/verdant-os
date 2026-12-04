@@ -55,13 +55,14 @@ export function AlertsCard() {
         <ul className={styles.robotList}>
           {rows.map((row) => (
             <li key={row.key} className={styles.metricTile}>
+              <strong>{row.title}</strong>
+              {/* the severity under the message, so the message gets the card's full width */}
               <div className={styles.metricLabelRow}>
-                <strong>{row.title}</strong>
+                <span className={styles.metricLabel} suppressHydrationWarning>
+                  {row.source} · {fmt.time(row.at)}
+                </span>
                 <span className={`${styles.robotState} ${styles[row.severity]}`}>{row.severity}</span>
               </div>
-              <span className={styles.metricLabel} suppressHydrationWarning>
-                {row.source} · {fmt.time(row.at)}
-              </span>
             </li>
           ))}
         </ul>

@@ -184,6 +184,12 @@
   overflow-wrap: anywhere;
 }
 
+/* a status pill keeps its word whole and its size */
+.metricLabelRow > .robotState {
+  flex: none;
+  white-space: nowrap;
+}
+
 .metricValue {
   font-size: 1.2rem;
   font-variant-numeric: tabular-nums;
