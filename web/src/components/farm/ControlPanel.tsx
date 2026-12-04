@@ -233,7 +233,7 @@ export function ControlPanel({
   useEffect(() => {
     if (settling && (settling.robotId !== selectedRobotId || settling.state !== robotState)) setSettling(null);
   }, [settling, selectedRobotId, robotState]);
-  // Stop is never held back: only while it's being sent
+  // Stop is never held back, not even while another command is being sent
   const locked = busy || settling !== null;
   const taskText = task ? robot?.taskLabel ?? describeTask(task, graph) : null;
   // a new robot or task needs a fresh confirmation
@@ -655,7 +655,7 @@ export function ControlPanel({
   const quickSection = (
     <section className={styles.section}>
       <span className="eyebrow">Quick actions</span>
-      <button type="button" className={`${styles.btn} ${styles.stop}`} disabled={!canStop || busy} onClick={sendStop}>
+      <button type="button" className={`${styles.btn} ${styles.stop}`} disabled={!canStop} onClick={sendStop}>
         Stop
       </button>
       <div className={styles.pair}>
