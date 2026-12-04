@@ -369,10 +369,10 @@ plans:
   empty shaft. Riding down to the dock is allowed, so this only happens on a
   level below the top that isn't the dock's.
 
-The event's detail names what was refused: `cp-11 needs the elevator to go up
-(passive elevator)` for a `navigate`, `the dock needs the elevator to go up
-(passive elevator)` for a dock trip, and `needs the elevator to go up (passive
-elevator)` for a task it re-plans.
+The event's detail names what was refused: `cp-11 needs the elevator to go up`
+for a `navigate`, `the dock needs the elevator to go up` for a dock trip, and
+`needs the elevator to go up` for a task it re-plans. It's kept short so any
+node id fits in `EVENT_DETAILS_LEN`.
 
 ### ToF approach
 
