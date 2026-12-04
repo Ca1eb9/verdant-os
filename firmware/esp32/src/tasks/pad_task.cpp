@@ -128,7 +128,8 @@ void pad_task(void* /*param*/) {
   bool rumble_pending = false;
   uint32_t connected_ms = 0;
   bool link_ok = false;
-  uint32_t last_ok_ms = 0;
+  uint32_t last_probe_ms = 0;
+  bool probed_in_use = false;  // the last check was made with the stick or a button in use
   PadAction last_logged = PadAction::None;
   uint32_t seen_requests = g_pad_connect_requests;
   bool window_open = false;
@@ -252,28 +253,45 @@ void pad_task(void* /*param*/) {
       rumble(pad);
     }
 
-    bool ok = probe_link();
-    uint32_t now = millis();
-    if (!ok || (link_ok && now - last_ok_ms >= PAD_LINK_LOST_MS)) {
-      // No answer, or a slow one: whatever the stick last said is too old.
-      if (link_ok) LOG("pad", "controller link lost");
-      link_ok = false;
-      core.reset();
-      if (!ok) continue;
-    }
-    if (!link_ok) {
-      link_ok = true;
-      LOG("pad", "controller link ok");
-    }
-    last_ok_ms = now;
     // Until its first report the stick and buttons hold the last
     // connection's values, which PadCore must never see as just sent.
-    if (pad.isWaitingForFirstNotification()) continue;
-
+    bool reported = !pad.isWaitingForFirstNotification();
     // 0 = stick fully up, maxJoy = fully down.
     float stick = 1.0f - 2.0f * (float)pad.xboxNotif.joyLVert /
                              (float)XboxControllerNotificationParser::maxJoy;
-    PadAction action = core.update(stick, pad.xboxNotif.btnB, pad.xboxNotif.btnA, now);
+    bool stop = pad.xboxNotif.btnB;
+    bool resume = pad.xboxNotif.btnA;
+    bool centred = stick <= PAD_DEADZONE && stick >= -PAD_DEADZONE;
+    // In use (stick pushed, a button held), the link is checked as soon as
+    // that starts, then every PAD_ACTIVE_PROBE_MS, and a slow answer counts
+    // as lost: what the stick last said is too old. Idle, nothing it says can
+    // drive, so a check every PAD_IDLE_PROBE_MS will do. Each check takes the
+    // shared radio from WiFi and keeps the controller's own radio awake,
+    // draining its batteries.
+    bool active = reported && (!centred || stop || resume);
+    uint32_t since_probe_ms = millis() - last_probe_ms;
+    bool due = active ? !probed_in_use || since_probe_ms >= PAD_ACTIVE_PROBE_MS
+                      : since_probe_ms >= PAD_IDLE_PROBE_MS;
+    if (due || !link_ok) {
+      uint32_t asked_ms = millis();
+      bool ok = probe_link();
+      last_probe_ms = millis();
+      probed_in_use = active;
+      if (!ok || (active && last_probe_ms - asked_ms >= PAD_LINK_LOST_MS)) {
+        if (link_ok) LOG("pad", "controller link lost");
+        link_ok = false;
+        core.reset();
+        continue;
+      }
+      if (!link_ok) {
+        link_ok = true;
+        LOG("pad", "controller link ok");
+      }
+    }
+    if (!reported) continue;
+
+    uint32_t now = millis();
+    PadAction action = core.update(stick, stop, resume, now);
     switch (action) {
       case PadAction::None: break;
       case PadAction::Drive: send(CommandType::Drive, core.speed()); break;
@@ -288,7 +306,6 @@ void pad_task(void* /*param*/) {
         LOG("pad", "%s", action == PadAction::Stop ? "stop" : "resume");
       }
     }
-    bool centred = stick <= PAD_DEADZONE && stick >= -PAD_DEADZONE;
     if (action != PadAction::None || centred) last_logged = action;
   }
 }

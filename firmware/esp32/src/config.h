@@ -102,10 +102,10 @@ constexpr uint32_t RFID_REINIT_MS = 5000;       // retry a dead reader this ofte
 
 // ---- Obstacle sensor (VL53L4CX) --------------------------------------------------
 
-constexpr float OBSTACLE_STOP_CM = 15.0f;       // set that side's obstacle flag below this
+constexpr float OBSTACLE_STOP_CM = 10.0f;       // set that side's obstacle flag below this
 // Must read above this to clear. During a dock or elevator approach the stop
 // distance is lower; the clear distance moves with it (same 5 cm gap).
-constexpr float OBSTACLE_CLEAR_CM = 20.0f;
+constexpr float OBSTACLE_CLEAR_CM = 15.0f;
 constexpr uint8_t OBSTACLE_CLEAR_COUNT = 3;     // consecutive clear readings needed
 // No trusted distance (the sensor flags a reading it's unsure of, e.g. just
 // after a near target leaves, or a weak far one): keep the last good distance
@@ -224,7 +224,7 @@ constexpr bool MANUAL_ELEVATOR = true;
 // tag, creep in until this close to the end wall instead of stopping at
 // OBSTACLE_STOP_CM. Docking backs on until the charge contact instead (the
 // rear sensor is ignored). TBD: tune on the real farm.
-constexpr float SLOW_ZONE_CM = 40.0f;               // slow to APPROACH_SPEED inside this
+constexpr float SLOW_ZONE_CM = 30.0f;               // slow to APPROACH_SPEED inside this
 constexpr int16_t APPROACH_SPEED = 60;              // (0..255)
 // Backing onto the dock, from its tag until the charge contact (docking only;
 // the elevator approach and the slow zone use APPROACH_SPEED). It brakes at
@@ -282,7 +282,7 @@ constexpr uint32_t NOTE_REPEAT_MS = 2000;       // the same nav note again withi
 // ---- Bluetooth controller (tasks/pad_task.h) ----------------------------------------
 
 constexpr float PAD_DEADZONE = 0.15f;           // fraction of full stick travel needed to drive
-constexpr uint32_t PAD_LOOP_MS = 40;            // controller task tick: one link check each
+constexpr uint32_t PAD_LOOP_MS = 40;            // controller task tick
 // The stick drives at a speed from how far it's pushed: PAD_MIN_SPEED just past
 // the deadzone, up to PAD_MAX_SPEED fully pushed (0..255). TBD: tune on the robot.
 constexpr int16_t PAD_MIN_SPEED = 60;
@@ -294,9 +294,16 @@ constexpr uint32_t PAD_PULSE_MS = 250;
 // or straight away when the speed changes by PAD_SPEED_STEP.
 constexpr uint32_t PAD_DRIVE_INTERVAL_MS = 100;
 constexpr int16_t PAD_SPEED_STEP = 15;
-// A link check slower than this (they take about 20 ms): the stick has to be
-// centred again before it drives.
+// A link check slower than this (they take about 20 ms) while the stick or a
+// button is in use: the stick has to be centred again before it drives.
 constexpr uint32_t PAD_LINK_LOST_MS = 400;
+// How often the link is checked: in use (stick pushed or a button held, after
+// a check as soon as that starts) and idle. Each check takes radio time from
+// WiFi and the controller's batteries. In use it bounds how long a held stick
+// keeps driving after the controller dies: up to PAD_ACTIVE_PROBE_MS, then
+// the last drive's PAD_PULSE_MS.
+constexpr uint32_t PAD_ACTIVE_PROBE_MS = 200;
+constexpr uint32_t PAD_IDLE_PROBE_MS = 5000;
 // Looking for a controller takes radio time from WiFi, so the robot only looks
 // while it can't reach the Pi's broker (with no heartbeat, the only sign it's
 // on its own), or for PAD_CONNECT_WINDOW_MS after a connect_controller command.
