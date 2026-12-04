@@ -25,6 +25,7 @@ volatile uint32_t g_pad_connect_requests = 0;
 volatile uint32_t g_pad_disconnect_requests = 0;
 volatile bool g_pad_connected = false;
 volatile uint32_t g_pad_link_changed_ms = 0;
+volatile uint32_t g_pad_input_ms = 0;
 volatile int8_t g_pad_battery_pct = -1;
 volatile bool g_wifi_joining = false;
 volatile bool g_pad_radio_on = false;
