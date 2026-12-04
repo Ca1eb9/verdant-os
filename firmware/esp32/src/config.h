@@ -317,7 +317,7 @@ constexpr float CHARGE_STALL_RISE_PCT = 1.0f;
 
 // ---- Manual control -----------------------------------------------------------------
 
-constexpr uint32_t JOG_PULSE_MS = 500;          // each jog drives this long from receipt
+constexpr uint32_t JOG_PULSE_MS = 400;          // each jog drives this long from receipt
 constexpr int16_t JOG_SPEED = 120;              // TBD: tune on the robot (0..255)
 constexpr uint32_t MANUAL_TIMEOUT_MS = 5000;    // leave manual after this long without input
 constexpr uint32_t NOTE_REPEAT_MS = 2000;       // the same nav note again within this isn't logged
