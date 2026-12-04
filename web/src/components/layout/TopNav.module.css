@@ -94,12 +94,15 @@
   background: rgb(var(--teal-rgb) / 0.12);
 }
 
-/* phones and tablets: floating dock, low and tight */
+/* phones and tablets: floating dock, low and tight. A phone with rounded
+   screen corners reports a bottom safe area (its home indicator): there the
+   dock sits just above the indicator, comes in from the sides and rounds its
+   corners to follow the screen's, instead of floating a full inset up. */
 .bottomDock {
   position: fixed;
   left: 50%;
-  bottom: calc(0.3rem + env(safe-area-inset-bottom, 0px));
-  width: min(calc(100% - 0.6rem), 36rem);
+  bottom: max(0.3rem, calc(env(safe-area-inset-bottom, 0px) - 0.6rem));
+  width: min(calc(100% - 2 * max(0.3rem, calc(env(safe-area-inset-bottom, 0px) * 0.35))), 36rem);
   transform: translateX(-50%);
   z-index: 60;
   /* one equal column per page, however many there are, so the items fill the dock evenly */
@@ -108,7 +111,7 @@
   grid-auto-columns: minmax(0, 1fr);
   gap: 0.15rem;
   padding: 0.3rem;
-  border-radius: 1.25rem;
+  border-radius: max(1.25rem, calc(env(safe-area-inset-bottom, 0px) * 0.8));
   border: 1px solid rgb(var(--line-rgb) / 0.14);
   background: rgb(var(--surface-rgb) / 0.88);
   backdrop-filter: blur(20px) saturate(140%);
@@ -126,7 +129,8 @@
   min-width: 0;
   min-height: 3.3rem;
   padding: 0.4rem 0.15rem;
-  border-radius: 0.95rem;
+  /* the dock's radius less its padding, so the corners stay parallel */
+  border-radius: max(0.95rem, calc(env(safe-area-inset-bottom, 0px) * 0.8 - 0.3rem));
   color: var(--muted);
   font-size: 0.66rem;
   text-align: center;
