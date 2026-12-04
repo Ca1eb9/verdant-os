@@ -143,6 +143,21 @@
   grid-column: 1 / -1;
 }
 
+.padBattery {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.4rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.padBattery svg {
+  width: 1.4em;
+  height: 0.7em;
+  flex: none;
+}
+
 .factNote {
   display: block;
   color: var(--muted);
