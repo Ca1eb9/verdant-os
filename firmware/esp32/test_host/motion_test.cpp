@@ -412,6 +412,7 @@ static void test_with_nav_core() {
   // Boot: creeps, and gives up (still initializing) if no tag turns up.
   Robot r;
   r.core.on_battery(80.0f);
+  r.core.set_boot_creep(true);
   r.core.begin();
   CHECK(r.sink.last_is_drive(CREEP_SPEED));
   r.loop(CREEP_TIMEOUT_MS);
