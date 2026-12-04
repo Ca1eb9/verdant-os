@@ -241,7 +241,8 @@ constexpr Heading ROBOT_HEADING = Heading::East;
 
 // Used when a navigate has no duration_ms. With no duration, idle completes
 // right after task_started. The dashboard shows them as the Duration field's
-// default (DEFAULT_DURATION_MIN in web ControlPanel.tsx): change both.
+// default (DEFAULT_DURATION_MIN in web ControlPanel.tsx), and the simulator
+// copies them (DEFAULT_DURATION_MS): change all three.
 constexpr uint32_t DEFAULT_WATER_MS = 60000;
 constexpr uint32_t DEFAULT_GROW_MS = 600000;
 constexpr uint32_t DEFAULT_HARVEST_MS = 0;       // TBD: harvest isn't specified yet
