@@ -21,6 +21,11 @@
 // the tag: before it, anything inside OBSTACLE_STOP_CM is a real obstruction. Driving by hand (jog, the
 // controller's drive) it slows to APPROACH_SPEED inside SLOW_ZONE_CM too.
 //
+// Missed tags: no tag within MISSED_TAG_TIMEOUT_MS of driving faults, or
+// MISSED_TAG_END_TIMEOUT_MS toward an end of the track. With END_WALL_ASSIST,
+// the dock or elevator wall where it should be stands in for a missed tag on
+// those (take_wall_tag()).
+//
 // Pure C++ (no Arduino or FreeRTOS calls), so test_host can drive it.
 
 #pragma once
@@ -28,6 +33,7 @@
 #include <math.h>
 #include <stdint.h>
 
+#include "../config.h"
 #include "../graph.h"
 #include "../types.h"
 #include "nav_core.h"
@@ -57,6 +63,8 @@ class Motion {
   // MANUAL_ELEVATOR (config.h): the ride ends on elevator_arrived(), not
   // after ELEVATOR_WAIT_MS. Set once by the nav task.
   void set_manual_elevator(bool on) { manual_elevator_ = on; }
+  // END_WALL_ASSIST (config.h). Set once by the nav task.
+  void set_end_wall_assist(bool on) { end_wall_assist_ = on; }
   // The operator's elevator_arrived command: drives off the elevator. False
   // (nothing done) unless it's waiting on the elevator with manual_elevator.
   bool elevator_arrived(uint32_t now);
@@ -70,6 +78,10 @@ class Motion {
   // cutoff) doesn't count toward the timeouts. Returns why the motion can't
   // continue, once, or nullptr.
   const char* check(uint32_t now, const SensorData& s, bool motors_killed);
+
+  // END_WALL_ASSIST: the dock or elevator tag the end wall shows it passed
+  // without reading, once (NO_NODE otherwise). The nav task treats it as read.
+  NodeIndex take_wall_tag();
 
   // The distance under which the sensor task should flag that side. NAN: the
   // side is ignored (the rear while docking), so it never flags.
@@ -91,11 +103,19 @@ class Motion {
   const char* fault_ = nullptr;  // Failed: what check() reports
   bool backward_ = false;        // the way it's driving
   bool slowed_ = false;          // Driving: in the slow zone since the edge began
+  uint32_t missed_tag_ms_ = MISSED_TAG_TIMEOUT_MS;  // Driving: this edge's
+  // Driving toward the dock or an elevator tag (END_WALL_ASSIST): that tag,
+  // where its wall reads from it, whether that was read, and the tag made up.
+  NodeIndex wall_tag_ = NO_NODE;
+  float wall_cm_ = NAN;
+  bool wall_seen_ = false;
+  NodeIndex wall_tag_found_ = NO_NODE;
   // Riding: on the elevator since, for how long, and the way off.
   uint32_t ride_started_ms_ = 0;
   uint32_t ride_ms_ = 0;
   bool exit_backward_ = false;
   bool manual_elevator_ = false;
+  bool end_wall_assist_ = false;
   // Driving/Creeping/Entering/Docking: time spent with the motors free.
   uint32_t driven_ms_ = 0;
   uint32_t last_check_ms_ = 0;

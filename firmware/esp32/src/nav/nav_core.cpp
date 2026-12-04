@@ -141,6 +141,12 @@ void NavCore::on_tag(NodeIndex node, uint32_t now) {
       status_ = RobotStatus::Idle;
       break;
     case RobotStatus::Error:
+      // Passed its target twice: another tag read (often the one it stopped
+      // on, read again) would only send it back past it. An operator clears it.
+      if (passed_twice_) {
+        out_.note("ignored: passed the target twice, waiting for an operator");
+        break;
+      }
       emit(RobotEventType::Recovery, "known tag read");
       continue_from(error_from_, now);
       break;
@@ -155,7 +161,18 @@ void NavCore::on_tag(NodeIndex node, uint32_t now) {
           return;
         }
       }
-      Plan plan = set_path(ctx_.path[ctx_.path_len - 1]);
+      // Off the path (not a re-read of the tag it's leaving): past a missed
+      // target, say. Again in the same trip is the target missed on the way
+      // back too: stop rather than drive back and forth past it.
+      NodeIndex goal = ctx_.path[ctx_.path_len - 1];
+      if (node != ctx_.path[ctx_.path_index] && ++trip_replans_ > TRIP_REPLANS_MAX) {
+        char details[EVENT_DETAILS_LEN];
+        snprintf(details, sizeof(details), "missed tag: passed %s again", GRAPH_NODES[goal].id);
+        fault(details);
+        passed_twice_ = true;
+        return;
+      }
+      Plan plan = set_path(goal);
       if (plan == Plan::Ok) {
         follow_path(now);
       } else {
@@ -187,6 +204,8 @@ void NavCore::tick(uint32_t now) {
       if (now - ctx_.action_started_ms >= ctx_.current.duration_ms) complete_task();
       break;
     case RobotStatus::Manual:
+      // hand_elevator: on the elevator, it waits to be driven off however long
+      if (hand_elevator_ && node_ != NO_NODE && GRAPH_NODES[node_].type == NodeType::Elevator) break;
       if (now - last_manual_input_ms_ >= MANUAL_TIMEOUT_MS) {
         exit_manual(true, now);
       }
@@ -356,6 +375,7 @@ void NavCore::fault(const char* details) {
     return;
   }
   error_from_ = status_;
+  passed_twice_ = false;
   emit(RobotEventType::Error, details);
   out_.halt();
   status_ = RobotStatus::Error;
@@ -430,6 +450,7 @@ void NavCore::navigate(const Command& cmd, uint32_t now) {
   memcpy(ctx_.path, path, len * sizeof(NodeIndex));
   ctx_.path_len = len;
   ctx_.path_index = 0;
+  trip_replans_ = 0;
   status_ = RobotStatus::EnRoute;
   follow_path(now);
 }
@@ -655,6 +676,19 @@ void NavCore::follow_path(uint32_t now) {
     }
   }
   NodeIndex to = ctx_.path[last];
+  // hand_elevator: an operator drives it onto and off the elevator. It waits
+  // here, status and task kept, until manual control moves it on.
+  if (hand_elevator_ &&
+      (GRAPH_NODES[from].type == NodeType::Elevator || GRAPH_NODES[to].type == NodeType::Elevator)) {
+    out_.halt();
+    char note[EVENT_DETAILS_LEN];
+    bool on = GRAPH_NODES[from].type == NodeType::Elevator;
+    bool ride = on && GRAPH_NODES[to].type == NodeType::Elevator;
+    snprintf(note, sizeof(note), "waiting at %s: %s by hand", GRAPH_NODES[from].id,
+             ride ? "ride the elevator down, then drive it off" : on ? "drive it off the elevator" : "drive it onto the elevator");
+    out_.note(note);
+    return;
+  }
   EdgeDrive drive = edge_drive(from, to);
   if (drive != EdgeDrive::Turn) {
     reversing_ = drive == EdgeDrive::Backward || drive == EdgeDrive::ElevatorBackward;
@@ -717,6 +751,7 @@ void NavCore::complete_task() {
 }
 
 void NavCore::go_to_task(uint32_t now) {
+  trip_replans_ = 0;
   Plan plan = set_path(ctx_.current.target);
   if (plan != Plan::Ok) {
     go_idle(plan == Plan::PassiveElevator ? PASSIVE_ELEVATOR_REFUSAL : "target unreachable");
@@ -733,6 +768,7 @@ void NavCore::go_to_dock(uint32_t now) {
     redock();
     return;
   }
+  trip_replans_ = 0;
   Plan plan = set_path(GRAPH_DOCK);
   if (plan != Plan::Ok) {
     go_idle(plan == Plan::PassiveElevator ? PASSIVE_ELEVATOR_REFUSAL : "no path to the dock");

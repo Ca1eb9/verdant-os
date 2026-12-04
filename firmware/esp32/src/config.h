@@ -203,6 +203,18 @@ constexpr uint32_t TELEMETRY_PERIOD_MS = 1000;
 
 // TBD: tune on the real farm.
 constexpr uint32_t MISSED_TAG_TIMEOUT_MS = 5000;   // no next tag this long while driving: error
+// Toward a tag at an end of the track (no node beyond it that way), or just
+// before an elevator that is: there may not be track for a full
+// MISSED_TAG_TIMEOUT_MS past a missed tag, so it stops sooner: cp-02 heading
+// east, cp-11 heading east, water-12 heading west and the dock. Measure it: the
+// time at CRUISE_SPEED from the tag before the end to the edge of the track,
+// minus a margin; the dock edge ends in the slow zone, at APPROACH_SPEED.
+// Until measured, the same as anywhere else. TBD: measure on the real farm.
+constexpr uint32_t MISSED_TAG_END_TIMEOUT_MS = MISSED_TAG_TIMEOUT_MS;
+// Re-plans allowed in one trip (a tag off the path, e.g. past a missed
+// target). One more is the target missed again on the way back: a missed tag
+// error instead of driving back and forth past it.
+constexpr uint8_t TRIP_REPLANS_MAX = 1;
 constexpr uint32_t PATH_BLOCKED_TIMEOUT_MS = 10000; // obstacle this long: path_blocked
 // After boot (and on resume while initializing) the robot creeps forward to
 // find its first tag. Set false to have it wait in place for a tag instead
@@ -219,6 +231,14 @@ constexpr uint32_t ELEVATOR_WAIT_MS = 5000;         // per level ridden: stay pu
 // ELEVATOR_WAIT_MS isn't used. The dashboard shows the button unless built with
 // NEXT_PUBLIC_MANUAL_ELEVATOR=false, so turn both off together. Logged at boot when on.
 constexpr bool MANUAL_ELEVATOR = true;
+// While the elevator can't be trusted: the robot never drives onto or off it
+// itself. A route that rides it stops before it (at cp-11) and keeps its
+// status and task; an operator drives it on, rides, and drives it off by hand
+// (manual control), and the route goes on from the tag where manual ends
+// (resume, or MANUAL_TIMEOUT_MS after the last input). On an elevator tag the
+// manual timeout waits, so letting go during the ride doesn't hand it back.
+// With this on MANUAL_ELEVATOR never applies. Logged at boot when on.
+constexpr bool HAND_ELEVATOR = true;
 
 // Approach (ToF): slow down near anything ahead. After reading the elevator
 // tag, creep in until this close to the end wall instead of stopping at
@@ -233,6 +253,19 @@ constexpr int16_t DOCK_SPEED = 60;                  // (0..255)
 static_assert(DOCK_SPEED > 0 && DOCK_SPEED <= 255, "DOCK_SPEED must be 1..255");
 constexpr float ELEVATOR_STOP_CM = 2.0f;            // stop this close to the elevator's end wall
 constexpr uint32_t APPROACH_TIMEOUT_MS = 10000;     // not there after this long driving: error
+// Driving toward the dock or an elevator tag, a missed tag can be made up for
+// by the end wall: the sensor ahead reads it within END_WALL_TOLERANCE_CM of
+// where it is from the tag, then closer, with no tag read. Then the robot
+// counts as on that tag and docks or boards as usual. Off: a missed tag there
+// stops it like any other (only with the dock and elevator in place).
+constexpr bool END_WALL_ASSIST = false;
+constexpr float DOCK_TAG_WALL_CM = 25.0f;           // TBD: rear reading on the dock tag
+constexpr float ELEVATOR_TAG_WALL_CM = 25.0f;       // TBD: reading ahead on an elevator tag
+constexpr float END_WALL_TOLERANCE_CM = 3.0f;
+// Closer than the window, the obstacle flag would stop it before it's made up.
+static_assert(DOCK_TAG_WALL_CM - END_WALL_TOLERANCE_CM > OBSTACLE_STOP_CM &&
+                  ELEVATOR_TAG_WALL_CM - END_WALL_TOLERANCE_CM > OBSTACLE_STOP_CM,
+              "END_WALL_ASSIST: the tags' wall distances must be beyond OBSTACLE_STOP_CM");
 
 // The way the robot faces. It has a single drive motor, so it never turns:
 // set it down facing away from the dock (so it backs onto the charger). It

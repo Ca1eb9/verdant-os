@@ -224,7 +224,9 @@ void nav_task(void* /*param*/) {
       GRAPH_NODES[GRAPH_DOCK].id);
   core.set_boot_creep(BOOT_CREEP);
   core.set_charge_sense_always(CHARGE_SENSE_ALWAYS);
+  core.set_hand_elevator(HAND_ELEVATOR);
   out.motion.set_manual_elevator(MANUAL_ELEVATOR);
+  out.motion.set_end_wall_assist(END_WALL_ASSIST);
   core.begin();
 
   for (;;) {
@@ -279,6 +281,12 @@ void nav_task(void* /*param*/) {
     core.tick(now);
     const char* fault = out.motion.check(now, sensors, g_motor_kill_flag);
     if (fault) core.fault(fault);
+    NodeIndex wall_tag = out.motion.take_wall_tag();
+    if (wall_tag != NO_NODE) {
+      LOG("nav", "missed tag %s: its end wall is where it should be, carrying on as if read",
+          GRAPH_NODES[wall_tag].id);
+      core.on_tag(wall_tag, now);
+    }
     // For the sensor task's obstacle flags: lowered while creeping in.
     g_obstacle_front_stop_cm = out.motion.stop_cm(false);
     g_obstacle_rear_stop_cm = out.motion.stop_cm(true);

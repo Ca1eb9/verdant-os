@@ -104,6 +104,9 @@ class NavCore {
   void set_boot_creep(bool on) { boot_creep_ = on; }
   // CHARGE_SENSE_ALWAYS (config.h), for bench tests: set once by the nav task.
   void set_charge_sense_always(bool on) { charge_sense_always_ = on; }
+  // HAND_ELEVATOR (config.h): stop before any edge to or from an elevator, and
+  // hold manual control on an elevator tag. Set once by the nav task.
+  void set_hand_elevator(bool on) { hand_elevator_ = on; }
   // Dock sequence: the charger contacts closed while `docking`. With
   // charge_sense_always, also when they close while idle, stopped or
   // initializing (a bench): it charges where it is, then goes back to that
@@ -203,11 +206,14 @@ class NavCore {
   // it, taken when the elevator tag was read.
   bool elevator_exit_backward_ = false;
   TaskContext ctx_ = {};
+  uint8_t trip_replans_ = 0;  // since the trip began (TRIP_REPLANS_MAX)
+  bool passed_twice_ = false;  // the error is that: no recovery on a tag read
 
   float battery_pct_ = NAN;
   uint32_t charges_completed_ = 0;
   bool boot_creep_ = false;
   bool charge_sense_always_ = false;
+  bool hand_elevator_ = false;
   // Charging on a bench (charge_sense_always), from bench_from_ (idle,
   // stopped or initializing), where it goes back to when the charge ends.
   bool bench_charge_ = false;

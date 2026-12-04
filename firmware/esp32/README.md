@@ -118,6 +118,7 @@ The robot has one drive motor and no encoder, so it never turns. It faces
 otherwise, until the next tag.
 
 - **Elevator:** it stays put for `ELEVATOR_WAIT_MS` per level (consecutive elevator edges are one ride), then drives off the opposite way to how it drove on, to the elevator tag on the last level.
+- **Hand elevator** (`HAND_ELEVATOR`, on): it stops before the elevator and an operator drives it on, rides and drives it off by hand; the route goes on when manual control ends: see [Hand elevator](../../docs/firmware-architecture.md#hand-elevator).
 - **Passive elevator** (`passive_elevator` in `topology.json`, `GRAPH_PASSIVE_ELEVATOR` in the flash graph): every route it plans, its own re-plans included (leaving manual, resume, recovery, after charging), may only ride the elevator down from its top level. A route that would ride up fails the task instead, without moving: see [Passive elevator](../../docs/firmware-architecture.md#passive-elevator).
 - **Turns to the side** aren't supported yet: the robot stops with a fault.
 - **`creep`** drives forward at `CREEP_SPEED` until the first tag.
@@ -128,6 +129,7 @@ otherwise, until the next tag.
 - After the elevator tag it creeps onto the platform until the end wall is `ELEVATOR_STOP_CM` away, lowering that side's stop distance (`Motion::stop_cm()`, written to `g_obstacle_*_stop_cm` for the sensor task) so the obstacle flag doesn't stop it at `OBSTACLE_STOP_CM`.
 - `start_docking` backs onto the dock at `DOCK_SPEED` until the charge contact brakes it. The rear sensor is ignored while docking (`stop_cm()` is NAN: no flag, not even a dead sensor's), as it can't measure as close as the charging pins.
 - Each elevator and dock tag must be read while the wall is still beyond `OBSTACLE_STOP_CM`.
+- `END_WALL_ASSIST` (off by default; only with the dock and elevator in place): driving toward the dock or an elevator tag at an end of the track, the sensor ahead reading the end wall within `END_WALL_TOLERANCE_CM` of where it is from that tag (`DOCK_TAG_WALL_CM`, `ELEVATOR_TAG_WALL_CM`), then closer with no tag read, counts as that tag (`Motion::take_wall_tag()`), so it docks or boards as usual. Only a wall seen coming through that window counts, not something that turns up close. With no wall there, a missed tag stops it as usual. Logged at boot when on.
 
 ### Faults
 
@@ -135,7 +137,8 @@ The nav loop calls `Motion::check()` every cycle and passes any fault to `NavCor
 
 | Fault | When |
 |---|---|
-| `missed tag` | `MISSED_TAG_TIMEOUT_MS` of driving with no tag. Time with the motors held off (obstacle ahead, motor cutoff) doesn't count |
+| `missed tag` | `MISSED_TAG_TIMEOUT_MS` of driving with no tag, or `MISSED_TAG_END_TIMEOUT_MS` (half) toward an end of the track: a tag with no node beyond it that way, or just before an elevator that is, as there may be no track for the full run. Time with the motors held off (obstacle ahead, motor cutoff) doesn't count |
+| `missed tag: passed <node> again` | A trip re-planned more than `TRIP_REPLANS_MAX` (1) times: past a missed target, back toward it, and past it again. Stops rather than drive back and forth. A tag read doesn't recover it (that would send it back past the target): an operator's `navigate`, `return_to_dock` or manual control does. Each `navigate` starts a new trip |
 | `no tag found` | `CREEP_TIMEOUT_MS` of creeping after boot (the robot stays `initializing`) |
 | `couldn't get onto the elevator` | The end wall not reached after `APPROACH_TIMEOUT_MS` of driving |
 | `couldn't get onto the dock` | No charge contact after `APPROACH_TIMEOUT_MS` of backing on (dead charger, dirty pads, something in the way). The orchestrator raises an alert |

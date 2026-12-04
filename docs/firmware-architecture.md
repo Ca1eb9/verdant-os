@@ -330,6 +330,23 @@ Change both together: a robot with the flag and a dashboard without it leaves
 the robot on the elevator with no button to release it. With both off, the
 ride is timed by `ELEVATOR_WAIT_MS`.
 
+### Hand elevator
+
+With `HAND_ELEVATOR` on in `config.h` (for while the elevator can't be
+trusted) the robot never drives onto or off the elevator itself. A route that
+rides it stops on the tag before it (cp-11, logging `waiting at cp-11: drive
+it onto the elevator by hand`) and keeps its status and task. An operator
+takes manual control (the controller, or the dashboard's jog; on a dock trip
+only the controller), drives it onto the platform, rides down and drives it
+off. The elevator tags only update its position, and on one the manual
+timeout waits, so letting go during the ride doesn't hand it back. Once off
+(cp-02), resume or the manual timeout continues the route from there. Resumed
+on the elevator, it stops again (`drive it off the elevator by hand`). With it
+on, `MANUAL_ELEVATOR` never applies; build the dashboard with
+`NEXT_PUBLIC_MANUAL_ELEVATOR=false` so it doesn't offer **Elevator arrived**.
+With the robot never driving toward an elevator tag, `END_WALL_ASSIST` only
+covers the dock. The simulator doesn't model it: it times the ride.
+
 ### Passive elevator
 
 With `"passive_elevator": true` in `topology.json` (`GRAPH_PASSIVE_ELEVATOR` in
@@ -433,7 +450,18 @@ purpose, so a stopped robot stays stopped and only the motor cutoff applies.
 - **Missed tag:** if the next tag isn't read within a timeout, stop, publish
   `error` and report `error`, keeping `task_id` and the last known node. When a
   known tag is read again, publish `recovery`, re-plan from that node and
-  continue.
+  continue. Toward an end of the track (a tag with no node beyond it that
+  way, or just before an elevator that is: cp-02 and cp-11 heading east,
+  water-12 heading west, the dock) it's `MISSED_TAG_END_TIMEOUT_MS` instead,
+  measured on the track, where there may be no track for the full run. With `END_WALL_ASSIST` on, the dock or
+  end-of-track elevator wall read where it should be from its tag stands in for that tag.
+- **Target passed twice:** a tag off the path re-plans the trip (past a missed
+  target, it drives back to it). A second re-plan in one trip, the target
+  missed on the way back too, faults the same way (`missed tag: passed
+  <node> again`) rather than drive back and forth past it. A tag read
+  doesn't recover this one (it would only send the robot back past the
+  target): `navigate`, `return_to_dock` or manual control does. Each
+  `navigate` starts a new trip.
 - **Approach not finished:** the elevator or dock end wall isn't reached
   within a timeout, or the distance sensor it creeps in on isn't working
   (`rear distance sensor not working`). The robot faults the same way.

@@ -473,6 +473,71 @@ static void test_path_following() {
   CHECK(r.status() == RobotStatus::Idle && r.task().empty());
 }
 
+static void test_target_passed_twice() {
+  SCENARIO("target passed twice");
+  Rig r;
+  r.boot_at("dock-1");
+  r.command(navigate("t1", "water-01", TargetAction::Water, 10));
+  r.tag("cp-01");
+  // Past the missed target: back to it.
+  r.tag("cp-02");
+  CHECK(r.status() == RobotStatus::EnRoute && r.last_motion() == "edge cp-02>water-01");
+  r.tag("cp-02");  // a re-read of the tag it's leaving doesn't count
+  CHECK(r.status() == RobotStatus::EnRoute);
+  // Past it again on the way back: a missed tag, not back again. Task kept.
+  r.clear();
+  r.tag("cp-01");
+  CHECK(r.emitted({RobotEventType::Error}) && r.last_event().task_id == "t1");
+  CHECK(r.status() == RobotStatus::Error && r.task() == "t1" && r.last_motion() == "halt");
+
+  // A tag read doesn't recover it: the one it stopped on read again, or the
+  // next, would only send it back past the target.
+  r.clear();
+  r.tag("cp-01");
+  r.tag("dock-1");
+  CHECK(!r.emitted({RobotEventType::Recovery}) && r.status() == RobotStatus::Error);
+  CHECK(r.task() == "t1" && r.last_motion().empty());
+  // Nor a stop and resume: back to error.
+  r.command(make(CommandType::Stop));
+  r.command(make(CommandType::Resume));
+  CHECK(r.status() == RobotStatus::Error);
+  r.tag("dock-1");
+  CHECK(r.status() == RobotStatus::Error);
+
+  // An operator's navigate does: a new trip, so one more re-plan is allowed.
+  r.clear();
+  r.command(navigate("t2", "water-01", TargetAction::Water, 10));
+  CHECK(r.emitted({RobotEventType::Recovery}) && r.status() == RobotStatus::EnRoute);
+  r.tag("cp-01");
+  r.tag("cp-02");
+  CHECK(r.status() == RobotStatus::EnRoute && r.last_motion() == "edge cp-02>water-01");
+  r.tag("water-01");
+  CHECK(r.status() == RobotStatus::Working);
+
+  // Each navigate is a new trip: a target missed once in each isn't twice.
+  Rig n;
+  n.boot_at("dock-1");
+  n.command(navigate("t1", "water-01", TargetAction::Water, 0));
+  n.drive({"cp-01", "cp-02", "water-01"});
+  CHECK(n.status() == RobotStatus::Idle && n.last_completed() == "t1");
+  n.command(navigate("t2", "cp-01", TargetAction::Water, 0));
+  n.tag("dock-1");
+  CHECK(n.status() == RobotStatus::EnRoute && n.last_motion() == "edge dock-1>cp-01");
+  n.tag("cp-01");
+  CHECK(n.status() == RobotStatus::Idle && n.last_completed() == "t2");
+
+  // Another fault (a missed tag between tags) still recovers on a tag read.
+  n.command(navigate("t3", "cp-02", TargetAction::Water, 0));
+  n.tag("water-01");
+  n.tag("cp-02");
+  n.command(navigate("t4", "water-01", TargetAction::Water, 10));
+  n.core.fault("missed tag");
+  n.clear();
+  n.tag("water-01");
+  CHECK(!n.events.empty() && n.events.front().type == RobotEventType::Recovery);
+  CHECK(n.status() == RobotStatus::Working);
+}
+
 static void test_drive_direction() {
   SCENARIO("forward, backward, elevator");
   Rig r;
@@ -1249,6 +1314,57 @@ static void test_manual() {
   CHECK(r4.status() == RobotStatus::ReturningToDock);
 }
 
+static void test_hand_elevator() {
+  SCENARIO("hand elevator: waits at cp-11, driven on, ridden and off by hand");
+  Rig r;
+  r.core.set_hand_elevator(true);
+  r.boot_at("water-12");
+  r.command(navigate("t1", "water-01", TargetAction::Water, 1000));
+  CHECK(r.last_motion() == "edge water-12>water-11");
+  r.drive({"water-11", "cp-11"});
+  // Never onto the elevator by itself: stopped, status and task kept
+  CHECK(r.last_motion() == "halt" && r.status() == RobotStatus::EnRoute && r.task() == "t1");
+  r.clear();
+  r.advance(MANUAL_TIMEOUT_MS * 3);
+  CHECK(r.motion.empty() && r.events.empty() && r.status() == RobotStatus::EnRoute);
+  // Driven on: the elevator tags only move it, and letting go there doesn't end manual
+  r.command(jog(JogDirection::Forward));
+  r.tag("elev-1-L1");
+  r.advance(MANUAL_TIMEOUT_MS * 3);
+  CHECK(r.status() == RobotStatus::Manual && r.node() == "elev-1-L1");
+  r.tag("elev-1-L0");
+  r.advance(MANUAL_TIMEOUT_MS * 3);
+  CHECK(r.status() == RobotStatus::Manual && r.events.empty());
+  // Off onto cp-02: the timeout hands it back, and the route goes on from there
+  r.command(jog(JogDirection::Backward));
+  r.tag("cp-02");
+  r.advance(MANUAL_TIMEOUT_MS);
+  CHECK(r.status() == RobotStatus::EnRoute && r.task() == "t1");
+  CHECK(r.last_motion() == "edge cp-02>water-01");
+
+  SCENARIO("hand elevator: resume on the elevator waits to be driven off");
+  Rig e;
+  e.core.set_hand_elevator(true);
+  e.boot_at("cp-11");
+  e.command(make(CommandType::ReturnToDock));
+  CHECK(e.status() == RobotStatus::ReturningToDock && e.last_motion() == "halt");
+  // A dock trip takes the controller (the dashboard's jog is refused)
+  e.command(drive(90));
+  e.tag("elev-1-L1");
+  e.tag("elev-1-L0");
+  e.clear();
+  e.command(make(CommandType::Resume));
+  CHECK(e.status() == RobotStatus::ReturningToDock && e.last_motion() == "halt");
+  for (const std::string& m : e.motion) CHECK(m.rfind("edge", 0) != 0);
+
+  SCENARIO("hand elevator: off, a level-0 route drives as usual");
+  Rig l;
+  l.core.set_hand_elevator(true);
+  l.boot_at("dock-1");
+  l.command(navigate("t2", "cp-02", TargetAction::Water, 1000));
+  CHECK(l.last_motion() == "edge dock-1>cp-01");
+}
+
 static void test_fault_recovery() {
   SCENARIO("fault and recovery");
   Rig r;
@@ -1416,6 +1532,7 @@ int main() {
   test_navigate_edge_cases();
   test_command_path();
   test_path_following();
+  test_target_passed_twice();
   test_drive_direction();
   test_stop_resume();
   test_dock_trip_keeps_task();
@@ -1428,6 +1545,7 @@ int main() {
   test_survival_return();
   test_cancel();
   test_manual();
+  test_hand_elevator();
   test_drive();
   test_fault_recovery();
   printf("nav_core_test: %s\n", failures ? "FAILED" : "passed");
