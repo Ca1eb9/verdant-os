@@ -40,6 +40,12 @@ export const TOPICS = {
     /** Each level's light switch and relay (retained, from the shelf bridge) */
     state: "farm/lights/state",
   },
+  wifi: {
+    /** Check FarmNet's stations now and drop stale ones (farmnet-stations on the Pi); FarmNet only */
+    clearStations: "farm/wifi/clear-stations",
+    /** What that check dropped */
+    stationsCleared: "farm/wifi/stations-cleared",
+  },
 } as const;
 
 /** "farm/robot/robot-1/telemetry" → "robot-1" */

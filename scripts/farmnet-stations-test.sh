@@ -46,6 +46,35 @@ check "no lease counts as silent" "$(run 1)" "aa:aa:aa:aa:aa:03 "
 printf 'aa:aa:aa:aa:aa:03 5\n' > "$FAKE/stations"
 check "one still joining is left alone" "$(run 1)" ""
 
+echo "the dashboard's request"
+# Each fake mosquitto_sub call hands out the next line of $FAKE/requests (a
+# request), or times out (27) once they've run out. A request also brings in
+# the stations in $FAKE/late, so one goes stale between rounds. mosquitto_pub
+# appends what it sends to $FAKE/sent.
+cat > "$FAKE/bin/msub" <<'FAKESUB'
+#!/usr/bin/env bash
+line=$(head -n 1 "$FAKE/requests"); sed -i 1d "$FAKE/requests"
+[[ -n $line ]] || exit 27
+cat "$FAKE/late" >> "$FAKE/stations"
+echo "$line"
+FAKESUB
+cat > "$FAKE/bin/mpub" <<'FAKEPUB'
+#!/usr/bin/env bash
+while (( $# )); do [[ $1 == -m ]] && echo "$2" >> "$FAKE/sent"; shift; done
+FAKEPUB
+chmod +x "$FAKE/bin/msub" "$FAKE/bin/mpub"
+asked() {
+  : > "$FAKE/sent"; printf '%s\n' "$1" > "$FAKE/requests"
+  MQTT_SUB=msub MQTT_PUB=mpub bash "$SCRIPT" --rounds 2 >/dev/null; tr '\n' ' ' < "$FAKE/sent"
+}
+printf 'aa:aa:aa:aa:aa:02\n' > "$FAKE/stations"; printf '192.168.4.11\n' > "$FAKE/up"
+printf 'aa:aa:aa:aa:aa:01\n' > "$FAKE/late"
+check "a request checks now and reports what went" "$(asked '{"id":"req-1"}')" '{"id":"req-1","dropped":1} '
+: > "$FAKE/late"
+check "nothing stale: it reports 0" "$(asked '{"id":"req-2"}')" '{"id":"req-2","dropped":0} '
+check "an id that could break the JSON isn't echoed" "$(asked '{"id":"bad\"id"}')" ""
+check "no request, no report" "$(asked '')" ""
+
 echo "missing tools"
 PATH="$FAKE/empty" /bin/bash "$SCRIPT" --rounds 1 >/dev/null 2>&1
 check "exits with an error without iw" "$?" 1
