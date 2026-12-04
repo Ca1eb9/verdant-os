@@ -73,6 +73,24 @@ const ACTIONS: Record<NodeType, ActionAtTarget[]> = {
   elevator: [],
 };
 
+/**
+ * Same as the robot's DEFAULT_*_MS (firmware config.h): how long an action
+ * lasts when the Duration field is left empty. Charge ends when charged.
+ */
+const DEFAULT_DURATION_MIN: Partial<Record<ActionAtTarget, number>> = {
+  water: 1,
+  grow: 10,
+  harvest: 0,
+  idle: 0,
+};
+
+/** The Duration field's hint: what an empty one means, e.g. "Default (1 min)" */
+function durationHint(action: ActionAtTarget | "") {
+  const minutes = action ? DEFAULT_DURATION_MIN[action] : undefined;
+  if (minutes === undefined) return "Default";
+  return minutes ? `Default (${minutes} min)` : "Default (none)";
+}
+
 const ACTION_LABEL: Record<ActionAtTarget, string> = {
   water: "Water",
   grow: "Grow (lights)",
@@ -894,7 +912,7 @@ export function ControlPanel({
             max={1440}
             step={1}
             inputMode="numeric"
-            placeholder="Default"
+            placeholder={durationHint(action)}
             value={durationMin}
             onChange={(event) => setDurationMin(event.target.value)}
           />
