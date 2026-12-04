@@ -162,7 +162,7 @@ interface RobotAnim {
   y: number;
   queue: { x: number; y: number; nodeId: string }[];
   anim: boolean;
-  /** The node the running animation ends on */
+  /** The last node the drawing was sent toward (null until it moves) */
   animTo: string | null;
   nodeId: string | null;
   /** Reported node is outside the aisle being viewed */
@@ -370,7 +370,7 @@ export class FarmRenderer {
       // is headed now. It replaces what's left to draw, so updates that came
       // faster than the animation (or while the tab was hidden) don't replay
       // every node: the latest route is all that's shown.
-      const from = st.anim ? st.animTo : st.nodeId;
+      const from = st.animTo ?? st.nodeId;
       st.nodeId = robot.nodeId;
       const path = from && robot.nodeId ? dijkstra(input.graph, from, robot.nodeId) : null;
       const hops = (path ?? [robot.nodeId as string]).slice(path ? 1 : 0);
