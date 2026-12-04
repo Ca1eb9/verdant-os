@@ -22,6 +22,7 @@ volatile uint32_t g_drive_done_seq = 0;
 volatile bool g_mqtt_connected = false;
 volatile uint32_t g_last_command_ms = 0;
 volatile uint32_t g_pad_connect_requests = 0;
+volatile uint32_t g_pad_disconnect_requests = 0;
 volatile bool g_pad_connected = false;
 volatile uint32_t g_pad_link_changed_ms = 0;
 volatile bool g_wifi_joining = false;

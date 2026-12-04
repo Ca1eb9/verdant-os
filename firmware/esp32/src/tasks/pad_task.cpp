@@ -132,12 +132,18 @@ void pad_task(void* /*param*/) {
   bool probed_in_use = false;  // the last check was made with the stick or a button in use
   PadAction last_logged = PadAction::None;
   uint32_t seen_requests = g_pad_connect_requests;
+  uint32_t seen_drops = g_pad_disconnect_requests;
   bool window_open = false;
   uint32_t window_opened_ms = 0;
   bool looking = false;
   PadRadio radio;
   bool radio_on = false;
   bool dropped_for_join = false;
+  // After disconnect_controller: no looking on its own, so a broker blip or a
+  // WiFi join doesn't undo it, until connect_controller or the broker has been
+  // gone PAD_DISCONNECT_HOLD_MS (the controller is then the only way to drive)
+  bool held_off = false;
+  uint32_t broker_lost_ms = 0;
 
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(PAD_LOOP_MS));
@@ -154,6 +160,26 @@ void pad_task(void* /*param*/) {
       } else {
         window_open = true;
         window_opened_ms = loop_ms;
+      }
+      held_off = false;
+    }
+    // disconnect_controller from the dashboard: drop it, and stop looking.
+    uint32_t drops = g_pad_disconnect_requests;
+    if (drops != seen_drops) {
+      seen_drops = drops;
+      window_open = false;
+      dropped_for_join = false;
+      held_off = true;
+      if (radio_on) {
+        // A found controller would be connected next: forget it too
+        stop_scanning();
+        XboxSeriesXControllerESP32_asukiaaa::advDevice = nullptr;
+      }
+      if (pad.isConnected()) {
+        LOG("pad", "disconnect_controller: disconnecting the controller");
+        for (NimBLEClient* client : NimBLEDevice::getConnectedClients()) client->disconnect();
+      } else {
+        LOG("pad", "disconnect_controller: no controller connected");
       }
     }
     if (window_open && (pad.isConnected() || loop_ms - window_opened_ms >= PAD_CONNECT_WINDOW_MS)) {
@@ -181,9 +207,16 @@ void pad_task(void* /*param*/) {
       window_opened_ms = loop_ms;
     }
 
+    bool broker = g_mqtt_connected;
+    if (broker) broker_lost_ms = loop_ms;
+    if (held_off && loop_ms - broker_lost_ms >= PAD_DISCONNECT_HOLD_MS) {
+      held_off = false;
+      LOG("pad", "no broker for %lu s: looking for the controller again", (unsigned long)(PAD_DISCONNECT_HOLD_MS / 1000));
+    }
+
     // Only look while the robot is on its own (no broker: there's no
     // heartbeat to tell otherwise) or during a connect_controller window.
-    bool look = bluetooth && !joining && !pad.isConnected() && (!g_mqtt_connected || window_open);
+    bool look = bluetooth && !joining && !pad.isConnected() && ((!broker && !held_off) || window_open);
     if (look != looking) {
       looking = look;
       if (look) {

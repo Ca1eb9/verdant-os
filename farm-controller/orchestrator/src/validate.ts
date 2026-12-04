@@ -21,7 +21,7 @@ const HEADINGS = new Set<unknown>([Heading.NORTH, Heading.EAST, Heading.SOUTH, H
 const PRIORITIES = new Set<string>(Object.values(TaskPriority));
 const SOURCES = new Set<string>(Object.values(CommandSource));
 const COMMANDS = new Set([
-  "navigate", "return_to_dock", "stop", "resume", "cancel", "jog", "connect_controller", "charge_complete",
+  "navigate", "return_to_dock", "stop", "resume", "cancel", "jog", "connect_controller", "disconnect_controller", "charge_complete",
   "elevator_arrived", "clear_queue",
 ]);
 const DIRECTIONS = new Set(["forward", "backward"]);

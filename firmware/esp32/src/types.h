@@ -66,7 +66,8 @@ enum class RobotEventType : uint8_t {
 enum class Heading : uint8_t { North = 0, East = 1, South = 2, West = 3 };
 enum class Turn : uint8_t { Straight = 0, Right = 1, UTurn = 2, Left = 3 };
 
-// ConnectController goes to the pad task, not nav (g_pad_connect_requests).
+// ConnectController and DisconnectController go to the pad task, not nav
+// (g_pad_connect_requests, g_pad_disconnect_requests).
 // ChargeComplete: the operator ends a dock trip as if the charge completed.
 // ElevatorArrived: the operator says the elevator has reached the level the
 // robot rides to (MANUAL_ELEVATOR in config.h).
@@ -74,7 +75,7 @@ enum class Turn : uint8_t { Straight = 0, Right = 1, UTurn = 2, Left = 3 };
 // the wire): keep it last, after every wire command.
 enum class CommandType : uint8_t {
   Navigate, ReturnToDock, Stop, Resume, Cancel, Jog, ConnectController, ChargeComplete,
-  ElevatorArrived, Drive
+  ElevatorArrived, DisconnectController, Drive
 };
 
 // jog only; None means the field was absent.
@@ -251,6 +252,9 @@ extern volatile uint32_t g_last_command_ms;
 // connect_controller commands received (comms counts, the pad task watches):
 // each one opens a PAD_CONNECT_WINDOW_MS window to look for the controller.
 extern volatile uint32_t g_pad_connect_requests;
+// disconnect_controller commands received (comms counts, the pad task
+// watches): each one drops a connected controller.
+extern volatile uint32_t g_pad_disconnect_requests;
 // The Bluetooth controller's link (pad task writes, the status LED and telemetry read):
 // connected or not, and millis() of the last change. 0 = never.
 extern volatile bool g_pad_connected;

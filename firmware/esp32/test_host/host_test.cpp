@@ -196,6 +196,8 @@ static void test_inbound(const std::string& in_dir) {
   CHECK(c.type == CommandType::Jog && c.direction == JogDirection::Forward);
   CHECK(parse(R"({"command":"connect_controller"})", c) == CommandParseResult::Ok);
   CHECK(c.type == CommandType::ConnectController);
+  CHECK(parse(R"({"command":"disconnect_controller"})", c) == CommandParseResult::Ok);
+  CHECK(c.type == CommandType::DisconnectController);
   CHECK(parse(R"({"command":"elevator_arrived"})", c) == CommandParseResult::Ok);
   CHECK(c.type == CommandType::ElevatorArrived);
   CHECK(parse(R"({"command":"drive"})", c) == CommandParseResult::UnknownCommand);

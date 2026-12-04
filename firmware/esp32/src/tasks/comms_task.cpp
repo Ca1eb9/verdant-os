@@ -44,6 +44,11 @@ void on_message(char* topic, uint8_t* payload, unsigned int len) {
     LOG("comms", "command connect_controller -> pad");
     return;
   }
+  if (cmd.type == CommandType::DisconnectController) {
+    g_pad_disconnect_requests = g_pad_disconnect_requests + 1;  // only comms writes it
+    LOG("comms", "command disconnect_controller -> pad");
+    return;
+  }
   if (xQueueSend(g_command_queue, &cmd, 0) != pdTRUE) {
     LOG("comms", "command queue full, dropped '%s'", to_wire(cmd.type));
     return;

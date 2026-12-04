@@ -122,11 +122,13 @@ export interface RobotTelemetry {
 
 /**
  * Published to farm/robot/{id}/command. connect_controller: the robot looks
- * for its Bluetooth controller for a few seconds (farm network only, like jog).
+ * for its Bluetooth controller for a few seconds; disconnect_controller: it
+ * drops a connected one (both farm network only, like jog).
  */
 export interface RobotCommand {
   command:
     | "navigate" | "return_to_dock" | "stop" | "resume" | "cancel" | "jog" | "connect_controller"
+    | "disconnect_controller"
     /** End a dock trip (on the way, docking or charging) as if the charge completed */
     | "charge_complete"
     /**

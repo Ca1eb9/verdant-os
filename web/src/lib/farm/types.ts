@@ -55,6 +55,7 @@ export type GrowthStage = "seedling" | "vegetative" | "mature" | "harvest_ready"
 
 export type CommandType =
   | "navigate" | "return_to_dock" | "stop" | "resume" | "cancel" | "jog" | "connect_controller"
+  | "disconnect_controller"
   | "charge_complete"
   | "elevator_arrived"
   /** Orchestrator only, never sent to a robot: cancel the tasks queued for the robot, except a queued stop */
