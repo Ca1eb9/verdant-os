@@ -3,7 +3,7 @@
 # sudo systemctl enable --now farmnet-stations (docs/WIFI-SETUP.md).
 [Unit]
 Description=VerdantOS FarmNet stale station cleanup
-After=NetworkManager.service dnsmasq.service
+After=NetworkManager.service dnsmasq.service mosquitto.service
 Wants=NetworkManager.service
 
 [Service]

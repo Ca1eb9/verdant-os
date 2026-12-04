@@ -8,10 +8,16 @@
 # lease), so its next join works. A station that joined under JOIN_GRACE_S ago
 # is left alone: it may not have its lease yet.
 #
+# The local dashboard's "Clear stale WiFi" asks for a check now: a request on
+# REQUEST_TOPIC ({"id": "..."}) cuts the wait short, and the result goes out
+# on RESULT_TOPIC ({"id": "...", "dropped": N}). That needs mosquitto-clients;
+# without it, or with the broker down, it only checks every CHECK_S.
+#
 #   sudo bash scripts/farmnet-stations.sh              # runs until stopped
 #   sudo bash scripts/farmnet-stations.sh --rounds 3   # three checks, then exit
 #
-# Needs iw and arping (sudo apt install iw iputils-arping).
+# Needs iw and arping (sudo apt install iw iputils-arping), and for the
+# dashboard's button mosquitto_sub and mosquitto_pub (mosquitto-clients).
 
 set -uo pipefail
 
@@ -22,6 +28,10 @@ LEASES=${LEASES:-/var/lib/misc/dnsmasq.leases}
 IW=${IW:-iw}
 ARPING=${ARPING:-arping}
 SLEEP=${SLEEP:-sleep}
+MQTT_SUB=${MQTT_SUB:-mosquitto_sub}
+MQTT_PUB=${MQTT_PUB:-mosquitto_pub}
+REQUEST_TOPIC=farm/wifi/clear-stations
+RESULT_TOPIC=farm/wifi/stations-cleared
 
 log() { echo "[farmnet-stations] $*"; }
 
@@ -42,16 +52,47 @@ answers() {
   [[ -n $ip ]] && "$ARPING" -q -c 2 -w 3 -I "$IFACE" "$ip" >/dev/null 2>&1
 }
 
+# Sets dropped: how many went this time
 check() {
   local mac
+  dropped=0
   for mac in $(stations); do
     answers "$mac" && continue
     if "$IW" dev "$IFACE" station del "$mac" >/dev/null 2>&1; then
       log "dropped $mac: no answer"
+      dropped=$((dropped + 1))
     else
       log "couldn't drop $mac ($IW dev $IFACE station del)"
     fi
   done
+}
+
+# Waits CHECK_S, or less when the dashboard asks; sets request to its id
+# (empty when it didn't). mosquitto_sub exits 27 on its timeout.
+wait_round() {
+  local payload code
+  request=
+  if (( mqtt )); then
+    # -R: a retained request (anyone on FarmNet can leave one) would otherwise
+    # arrive at every subscribe and keep the checks running back to back
+    payload=$("$MQTT_SUB" -h localhost -t "$REQUEST_TOPIC" -C 1 -R -W "$CHECK_S" 2>/dev/null)
+    code=$?
+    if (( code == 0 )); then
+      # Only an id of these characters is echoed back, so it can't break the JSON
+      request=$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]\{1,64\}\)".*/\1/p' <<< "$payload")
+      # A payload of several lines could give several ids
+      [[ $request =~ ^[A-Za-z0-9_-]{1,64}$ ]] || request=
+      [[ -n $request ]] || log "ignored a request without an id"
+      return
+    fi
+    (( code == 27 )) && return
+  fi
+  "$SLEEP" "$CHECK_S"  # no mosquitto_sub, or no broker: just wait
+}
+
+report() {
+  "$MQTT_PUB" -h localhost -t "$RESULT_TOPIC" -m "{\"id\":\"$1\",\"dropped\":$2}" >/dev/null 2>&1 ||
+    log "couldn't send the dashboard the result"
 }
 
 for cmd in "$IW" "$ARPING"; do
@@ -61,12 +102,23 @@ for cmd in "$IW" "$ARPING"; do
   fi
 done
 
+mqtt=1
+if ! command -v "$MQTT_SUB" >/dev/null || ! command -v "$MQTT_PUB" >/dev/null; then
+  mqtt=0
+  log "mosquitto-clients not installed: the dashboard's Clear stale WiFi won't work"
+fi
+
 rounds=-1
 [[ ${1:-} == --rounds ]] && rounds=${2:-1}
 log "checking $IFACE stations every ${CHECK_S} s"
+request=
 while (( rounds != 0 )); do
   check
+  if [[ -n $request ]]; then
+    log "checked for the dashboard: dropped $dropped"
+    report "$request" "$dropped"
+  fi
   (( rounds > 0 )) && rounds=$((rounds - 1))
-  (( rounds != 0 )) && "$SLEEP" "$CHECK_S"
+  (( rounds != 0 )) && wait_round
 done
 exit 0

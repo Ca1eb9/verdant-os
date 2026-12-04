@@ -94,6 +94,12 @@ export interface FarmDataSource {
   subscribeLights(onLights: (lights: LightsState | null) => void): () => void;
   /** The operator switches one level's grow lights. FarmNet only, and never queued for a reconnect. */
   setLight(level: number, on: boolean): Promise<void>;
+  /**
+   * Has the Pi check FarmNet's WiFi stations now and drop the ones that
+   * stopped answering, e.g. a robot that reset and can't rejoin. Resolves
+   * with how many went. FarmNet only.
+   */
+  clearStaleStations(): Promise<number>;
 }
 
 export class CommandError extends Error {
@@ -167,6 +173,9 @@ function noFarmSource(connection: FarmConnection): FarmDataSource {
       return () => undefined;
     },
     async setLight() {
+      throw new CommandError("No farm selected.", 400);
+    },
+    async clearStaleStations() {
       throw new CommandError("No farm selected.", 400);
     },
   };

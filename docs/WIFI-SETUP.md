@@ -245,6 +245,8 @@ sudo systemctl enable --now farmnet-stations
 journalctl -u farmnet-stations -f      # "dropped aa:bb:...: no answer"
 ```
 
+To skip the wait, press **Clear stale WiFi** on the local dashboard (Farm page, manual control). It publishes `farm/wifi/clear-stations` with a request id; the script checks right away and answers on `farm/wifi/stations-cleared` with how many stations it dropped. The script only takes new requests (`-R`), so one left retained can't keep it checking nonstop. A request that arrives while a check is running is missed, but the dashboard takes that check's answer, so pressing on two screens at once works; with no answer in 15 s it says the Pi didn't answer. This needs `mosquitto-clients` (installed with the broker, see above); without it the script logs that and keeps its 10 s checks.
+
 `bash scripts/farmnet-stations-test.sh` tests the script without a Pi.
 
 ## Notes

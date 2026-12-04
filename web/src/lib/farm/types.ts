@@ -205,6 +205,23 @@ export interface LightSwitch {
   timestamp: number;
 }
 
+/**
+ * Published to farm/wifi/clear-stations by the dashboard, on FarmNet only:
+ * check FarmNet's stations now and drop the ones that stopped answering
+ * (scripts/farmnet-stations.sh)
+ */
+export interface StationsClearRequest {
+  /** Echoed in the result: letters, digits, - and _, up to 64 */
+  id: string;
+}
+
+/** Published to farm/wifi/stations-cleared by farmnet-stations after a request */
+export interface StationsCleared {
+  id: string;
+  /** Stations dropped */
+  dropped: number;
+}
+
 /** One level's grow lights (one relay channel on the shelf node) */
 export interface LightState {
   level: number;

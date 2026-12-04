@@ -66,6 +66,14 @@ export const TOPICS = {
     state: "farm/lights/state" as const,
   },
 
+  /** FarmNet's WiFi stations (scripts/farmnet-stations.sh), from the dashboard on FarmNet only */
+  wifi: {
+    /** Check now and drop stale stations (StationsClearRequest) */
+    clearStations: "farm/wifi/clear-stations" as const,
+    /** What that check dropped (StationsCleared) */
+    stationsCleared: "farm/wifi/stations-cleared" as const,
+  },
+
   /** System-level topics */
   system: {
     /** Services publish heartbeats here */
