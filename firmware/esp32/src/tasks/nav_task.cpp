@@ -224,6 +224,7 @@ void nav_task(void* /*param*/) {
       GRAPH_NODES[GRAPH_DOCK].id);
   core.set_boot_creep(BOOT_CREEP);
   core.set_charge_sense_always(CHARGE_SENSE_ALWAYS);
+  core.set_hand_elevator(HAND_ELEVATOR);
   out.motion.set_manual_elevator(MANUAL_ELEVATOR);
   out.motion.set_end_wall_assist(END_WALL_ASSIST);
   core.begin();

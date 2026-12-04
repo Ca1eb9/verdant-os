@@ -204,6 +204,8 @@ void NavCore::tick(uint32_t now) {
       if (now - ctx_.action_started_ms >= ctx_.current.duration_ms) complete_task();
       break;
     case RobotStatus::Manual:
+      // hand_elevator: on the elevator, it waits to be driven off however long
+      if (hand_elevator_ && node_ != NO_NODE && GRAPH_NODES[node_].type == NodeType::Elevator) break;
       if (now - last_manual_input_ms_ >= MANUAL_TIMEOUT_MS) {
         exit_manual(true, now);
       }
@@ -674,6 +676,17 @@ void NavCore::follow_path(uint32_t now) {
     }
   }
   NodeIndex to = ctx_.path[last];
+  // hand_elevator: an operator drives it onto and off the elevator. It waits
+  // here, status and task kept, until manual control moves it on.
+  if (hand_elevator_ &&
+      (GRAPH_NODES[from].type == NodeType::Elevator || GRAPH_NODES[to].type == NodeType::Elevator)) {
+    out_.halt();
+    char note[EVENT_DETAILS_LEN];
+    snprintf(note, sizeof(note), "waiting at %s: drive it %s the elevator by hand", GRAPH_NODES[from].id,
+             GRAPH_NODES[from].type == NodeType::Elevator ? "off" : "onto");
+    out_.note(note);
+    return;
+  }
   EdgeDrive drive = edge_drive(from, to);
   if (drive != EdgeDrive::Turn) {
     reversing_ = drive == EdgeDrive::Backward || drive == EdgeDrive::ElevatorBackward;

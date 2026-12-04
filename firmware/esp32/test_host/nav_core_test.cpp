@@ -1314,6 +1314,57 @@ static void test_manual() {
   CHECK(r4.status() == RobotStatus::ReturningToDock);
 }
 
+static void test_hand_elevator() {
+  SCENARIO("hand elevator: waits at cp-11, driven on, ridden and off by hand");
+  Rig r;
+  r.core.set_hand_elevator(true);
+  r.boot_at("water-12");
+  r.command(navigate("t1", "water-01", TargetAction::Water, 1000));
+  CHECK(r.last_motion() == "edge water-12>water-11");
+  r.drive({"water-11", "cp-11"});
+  // Never onto the elevator by itself: stopped, status and task kept
+  CHECK(r.last_motion() == "halt" && r.status() == RobotStatus::EnRoute && r.task() == "t1");
+  r.clear();
+  r.advance(MANUAL_TIMEOUT_MS * 3);
+  CHECK(r.motion.empty() && r.events.empty() && r.status() == RobotStatus::EnRoute);
+  // Driven on: the elevator tags only move it, and letting go there doesn't end manual
+  r.command(jog(JogDirection::Forward));
+  r.tag("elev-1-L1");
+  r.advance(MANUAL_TIMEOUT_MS * 3);
+  CHECK(r.status() == RobotStatus::Manual && r.node() == "elev-1-L1");
+  r.tag("elev-1-L0");
+  r.advance(MANUAL_TIMEOUT_MS * 3);
+  CHECK(r.status() == RobotStatus::Manual && r.events.empty());
+  // Off onto cp-02: the timeout hands it back, and the route goes on from there
+  r.command(jog(JogDirection::Backward));
+  r.tag("cp-02");
+  r.advance(MANUAL_TIMEOUT_MS);
+  CHECK(r.status() == RobotStatus::EnRoute && r.task() == "t1");
+  CHECK(r.last_motion() == "edge cp-02>water-01");
+
+  SCENARIO("hand elevator: resume on the elevator waits to be driven off");
+  Rig e;
+  e.core.set_hand_elevator(true);
+  e.boot_at("cp-11");
+  e.command(make(CommandType::ReturnToDock));
+  CHECK(e.status() == RobotStatus::ReturningToDock && e.last_motion() == "halt");
+  // A dock trip takes the controller (the dashboard's jog is refused)
+  e.command(drive(90));
+  e.tag("elev-1-L1");
+  e.tag("elev-1-L0");
+  e.clear();
+  e.command(make(CommandType::Resume));
+  CHECK(e.status() == RobotStatus::ReturningToDock && e.last_motion() == "halt");
+  for (const std::string& m : e.motion) CHECK(m.rfind("edge", 0) != 0);
+
+  SCENARIO("hand elevator: off, a level-0 route drives as usual");
+  Rig l;
+  l.core.set_hand_elevator(true);
+  l.boot_at("dock-1");
+  l.command(navigate("t2", "cp-02", TargetAction::Water, 1000));
+  CHECK(l.last_motion() == "edge dock-1>cp-01");
+}
+
 static void test_fault_recovery() {
   SCENARIO("fault and recovery");
   Rig r;
@@ -1494,6 +1545,7 @@ int main() {
   test_survival_return();
   test_cancel();
   test_manual();
+  test_hand_elevator();
   test_drive();
   test_fault_recovery();
   printf("nav_core_test: %s\n", failures ? "FAILED" : "passed");
