@@ -91,7 +91,7 @@ git branch -d short-description
 
 ## License
 
-Personal, non-commercial use only, with credit: see [LICENSE](LICENSE). Commercial and academic use need written permission.
+[MIT](LICENSE): free to use, modify and share, commercially or not, as long as the copyright notice and license are kept with it.
 
 ## Credits
 
