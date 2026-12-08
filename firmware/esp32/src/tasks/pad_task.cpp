@@ -197,7 +197,7 @@ void pad_task(void* /*param*/) {
     // connected controller included, and looks for that controller again after.
     bool joining = g_wifi_joining;
     if (joining && pad.isConnected() && !dropped_for_join) {
-      LOG("pad", "WiFi network found: disconnecting the controller while WiFi joins");
+      LOG("pad", "WiFi joining: disconnecting the controller");
       dropped_for_join = true;
       for (NimBLEClient* client : NimBLEDevice::getConnectedClients()) client->disconnect();
     }
