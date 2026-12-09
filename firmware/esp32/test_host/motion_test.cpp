@@ -250,12 +250,12 @@ static void test_docking() {
   // Backs on (it faces away from the dock), ignoring the rear sensor: it
   // can't measure as close as the charging pins. Only the contact stops it.
   m.start_docking(now);
-  CHECK(s.last_is_drive(-APPROACH_SPEED));
+  CHECK(s.last_is_drive(-DOCK_SPEED));
   CHECK(isnan(m.stop_cm(true)) && m.stop_cm(false) == OBSTACLE_STOP_CM);
   CHECK(m.check(now += 100, rear(5), false) == nullptr);
   CHECK(m.check(now += 100, rear(0), false) == nullptr);
   CHECK(m.check(now += 100, rear_dead(), false) == nullptr);
-  CHECK(s.last_is_drive(-APPROACH_SPEED));
+  CHECK(s.last_is_drive(-DOCK_SPEED));
   // The charger contact brakes it, and then nothing times out.
   m.brake();
   CHECK(s.last_is_stop(true) && m.stop_cm(true) == OBSTACLE_STOP_CM);
