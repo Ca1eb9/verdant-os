@@ -68,15 +68,15 @@ uint32_t s_mqtt_backoff = MQTT_RETRY_MIN_MS;
 bool s_mqtt_ever_tried = false;
 
 // Getting onto the network: a scan for it, then (found) Bluetooth gives up
-// the radio, then the join. A scan shares the radio fine, so a connected
-// controller is only dropped once there's a network to join.
+// the radio, then the join. A scan usually shares the radio fine, so a
+// controller in use is only dropped once there's a network to join.
 enum class WifiStep { Idle, Scanning, FreeingRadio, Joining };
 WifiStep s_wifi_step = WifiStep::Idle;
 bool s_wifi_tried = false;
 uint32_t s_wifi_tried_ms = 0;  // the last scan's start
 uint32_t s_wifi_step_ms = 0;
 bool s_not_found_logged = false;
-int32_t s_ap_channel = 0;
+int32_t s_ap_channel = 0;  // 0: the scan didn't find it, the join looks itself
 uint8_t s_ap_bssid[6];
 int32_t s_ap_rssi = 0;
 uint8_t s_join_fails = 0;       // failed joins in a row
@@ -84,10 +84,13 @@ uint32_t s_last_join_ms = 0;
 bool s_backoff_logged = false;
 uint32_t s_wifi_lost_ms = 0;
 
+bool pad_in_use(uint32_t now) {
+  return g_pad_connected && g_pad_input_ms != 0 && now - g_pad_input_ms < WIFI_PAD_IDLE_MS;
+}
+
 // WiFi before Bluetooth: early in an outage, with the controller idle or gone
 bool wifi_first(uint32_t now) {
-  bool pad_in_use = g_pad_connected && g_pad_input_ms != 0 && now - g_pad_input_ms < WIFI_PAD_IDLE_MS;
-  return !pad_in_use && now - s_wifi_lost_ms < WIFI_FIRST_MS;
+  return !pad_in_use(now) && now - s_wifi_lost_ms < WIFI_FIRST_MS;
 }
 
 void start_scan(uint32_t now) {
@@ -160,9 +163,13 @@ void service_wifi(uint32_t now) {
       if (!scan_found()) {
         if (!s_not_found_logged) LOG("comms", "WiFi network '%s' not found (retrying quietly)", WIFI_SSID);
         s_not_found_logged = true;
-        break;
+        // A connected controller can keep the scan from hearing the network
+        // at all. Idle, it's dropped anyway: the join looks for it itself.
+        if (!g_pad_connected || pad_in_use(now)) break;
+        s_ap_channel = 0;
+      } else {
+        s_not_found_logged = false;
       }
-      s_not_found_logged = false;
       if (s_join_fails >= WIFI_JOIN_FAILS_BEFORE_BACKOFF && g_pad_connected && !wifi_first(now) &&
           now - s_last_join_ms < WIFI_JOIN_BACKOFF_MS) {
         if (!s_backoff_logged) {
@@ -185,10 +192,16 @@ void service_wifi(uint32_t now) {
         LOG("comms", "Bluetooth didn't stop: joining WiFi anyway");
       }
       s_wifi_fail_reason = 0;  // the scan's disconnect() may have set one
-      // The scan's channel and access point: no second scan
-      WiFi.begin(WIFI_SSID, WIFI_PASS, s_ap_channel, s_ap_bssid);  // returns immediately
-      LOG("comms", "WiFi connecting to '%s' (channel %ld, RSSI %ld dBm)...", WIFI_SSID,
-          (long)s_ap_channel, (long)s_ap_rssi);
+      // Both return immediately
+      if (s_ap_channel) {
+        // The scan's channel and access point: no second scan
+        WiFi.begin(WIFI_SSID, WIFI_PASS, s_ap_channel, s_ap_bssid);
+        LOG("comms", "WiFi connecting to '%s' (channel %ld, RSSI %ld dBm)...", WIFI_SSID,
+            (long)s_ap_channel, (long)s_ap_rssi);
+      } else {
+        WiFi.begin(WIFI_SSID, WIFI_PASS);
+        LOG("comms", "WiFi connecting to '%s' (not found with the controller on: searching with it off)...", WIFI_SSID);
+      }
       s_wifi_step = WifiStep::Joining;
       s_wifi_step_ms = now;
       break;
