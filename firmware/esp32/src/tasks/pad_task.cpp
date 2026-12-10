@@ -199,7 +199,10 @@ void pad_task(void* /*param*/) {
     if (joining && pad.isConnected() && !dropped_for_join) {
       LOG("pad", "WiFi joining: disconnecting the controller");
       dropped_for_join = true;
-      for (NimBLEClient* client : NimBLEDevice::getConnectedClients()) client->disconnect();
+      // The default reason (user terminated) is what a console sends when it
+      // shuts down, so the controller powers off. This one keeps it searching
+      // for the robot (about 30 s), and it reconnects once the join is done.
+      for (NimBLEClient* client : NimBLEDevice::getConnectedClients()) client->disconnect(BLE_ERR_CONN_PARMS);
     }
     if (joining && radio_on) {
       // A found controller isn't connected now: the scan results it points
