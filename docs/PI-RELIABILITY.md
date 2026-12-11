@@ -16,7 +16,7 @@ These come with the normal setup; nothing to add.
 | Logs fill the card | Capped at 100 MB and one month | [PI-SERVICES.md step 5](PI-SERVICES.md#5-watchdog-and-logs) |
 | The database grows forever | The ingester keeps 7 days and deletes older rows daily | `RETENTION_DAYS` in `ingester.env` |
 | The broker or uplink drops | Services reconnect on their own; the Supabase bridge holds its rows until the uplink is back | [PI-SERVICES.md](PI-SERVICES.md#things-to-know) |
-| A robot can't rejoin FarmNet after a reset | `farmnet-stations` drops the stale entry within about 20 s (enable it) | [WIFI-SETUP.md](WIFI-SETUP.md#stale-stations) |
+| A robot can't rejoin FarmNet after a reset | `farmnet-stations` drops the stale entry within about 40 s (enable it), or at once with **Clear stale WiFi** | [WIFI-SETUP.md](WIFI-SETUP.md#stale-stations) |
 | A neighbour's WiFi crowds FarmNet's channel | `farmnet-channel` picks the quietest channel at boot (optional) | [WIFI-SETUP.md](WIFI-SETUP.md#farmnets-channel) |
 | The shelf node hangs, unplugs or a sensor jams the I2C bus | Its watchdog, the bridge reopening the port, and the node clearing the bus | [shelf-sensors.md](shelf-sensors.md#what-happens-when-things-fail) |
 

@@ -40,9 +40,20 @@ echo "stations"
 printf 'aa:aa:aa:aa:aa:01\naa:aa:aa:aa:aa:02\n' > "$FAKE/stations"; printf '192.168.4.10\n192.168.4.11\n' > "$FAKE/up"
 check "answering stations stay" "$(run 5)" ""
 printf 'aa:aa:aa:aa:aa:01\naa:aa:aa:aa:aa:02\n' > "$FAKE/stations"; printf '192.168.4.11\n' > "$FAKE/up"
-check "a silent station goes at its first miss" "$(run 1)" "aa:aa:aa:aa:aa:01 "
+check "a silent station stays for two misses" "$(run 2)" ""
+check "and goes at its third" "$(run 3)" "aa:aa:aa:aa:aa:01 "
 printf 'aa:aa:aa:aa:aa:03\n' > "$FAKE/stations"
-check "no lease counts as silent" "$(run 1)" "aa:aa:aa:aa:aa:03 "
+check "no lease counts as silent" "$(run 3)" "aa:aa:aa:aa:aa:03 "
+# Between rounds the fake sleep sets the answering IPs to the next line of
+# $FAKE/rounds: missed, answered, then missed twice, so no three in a row.
+cat > "$FAKE/bin/nextround" <<'FAKESLEEP'
+#!/usr/bin/env bash
+head -n 1 "$FAKE/rounds" | tr ' ' '\n' > "$FAKE/up"; sed -i 1d "$FAKE/rounds"
+FAKESLEEP
+chmod +x "$FAKE/bin/nextround"
+printf 'aa:aa:aa:aa:aa:01\n' > "$FAKE/stations"; : > "$FAKE/up"
+printf '192.168.4.10\n\n\n' > "$FAKE/rounds"
+check "an answer starts the count again" "$(SLEEP=nextround MQTT_SUB=none run 4)" ""
 printf 'aa:aa:aa:aa:aa:03 5\n' > "$FAKE/stations"
 check "one still joining is left alone" "$(run 1)" ""
 
@@ -69,7 +80,7 @@ asked() {
 }
 printf 'aa:aa:aa:aa:aa:02\n' > "$FAKE/stations"; printf '192.168.4.11\n' > "$FAKE/up"
 printf 'aa:aa:aa:aa:aa:01\n' > "$FAKE/late"
-check "a request checks now and reports what went" "$(asked '{"id":"req-1"}')" '{"id":"req-1","dropped":1} '
+check "a request drops at the first miss and reports what went" "$(asked '{"id":"req-1"}')" '{"id":"req-1","dropped":1} '
 : > "$FAKE/late"
 check "nothing stale: it reports 0" "$(asked '{"id":"req-2"}')" '{"id":"req-2","dropped":0} '
 check "an id that could break the JSON isn't echoed" "$(asked '{"id":"bad\"id"}')" ""

@@ -4,11 +4,14 @@
 # saying so, and the Pi's WiFi chip keeps it listed as connected. Its join
 # attempts then go unanswered (AUTH_EXPIRE on the robot), and they count as
 # activity, so the stale entry never times out. This asks each station's IP
-# over ARP every CHECK_S, and removes one that doesn't answer (or has no DHCP
-# lease), so its next join works. A station that joined under JOIN_GRACE_S ago
-# is left alone: it may not have its lease yet.
+# over ARP every CHECK_S, and removes one that hasn't answered (or has had no
+# DHCP lease) MISSES_TO_DROP checks in a row, so its next join works. A robot
+# driven by its Bluetooth controller can miss one: its WiFi gets the radio less.
+# A station that joined under JOIN_GRACE_S ago is left alone: it may not have
+# its lease yet.
 #
-# The local dashboard's "Clear stale WiFi" asks for a check now: a request on
+# The local dashboard's "Clear stale WiFi" asks for a check now, which drops
+# a station at its first miss: a request on
 # REQUEST_TOPIC ({"id": "..."}) cuts the wait short, and the result goes out
 # on RESULT_TOPIC ({"id": "...", "dropped": N}). That needs mosquitto-clients;
 # without it, or with the broker down, it only checks every CHECK_S.
@@ -23,6 +26,7 @@ set -uo pipefail
 
 IFACE=wlan0
 CHECK_S=10
+MISSES_TO_DROP=3
 JOIN_GRACE_S=15
 LEASES=${LEASES:-/var/lib/misc/dnsmasq.leases}
 IW=${IW:-iw}
@@ -52,19 +56,32 @@ answers() {
   [[ -n $ip ]] && "$ARPING" -q -c 2 -w 3 -I "$IFACE" "$ip" >/dev/null 2>&1
 }
 
-# Sets dropped: how many went this time
+# Checks in a row each listed station hasn't answered
+declare -A misses
+
+# Sets dropped: how many went this time. $1: misses that drop a station.
 check() {
   local mac
+  local -A seen=()
   dropped=0
   for mac in $(stations); do
-    answers "$mac" && continue
+    if answers "$mac"; then
+      seen[$mac]=0
+      continue
+    fi
+    seen[$mac]=$(( ${misses[$mac]:-0} + 1 ))
+    (( ${seen[$mac]} >= $1 )) || continue
     if "$IW" dev "$IFACE" station del "$mac" >/dev/null 2>&1; then
+      unset 'seen[$mac]'
       log "dropped $mac: no answer"
       dropped=$((dropped + 1))
     else
       log "couldn't drop $mac ($IW dev $IFACE station del)"
     fi
   done
+  # Only stations still listed: one that left and rejoined starts again at 0
+  misses=()
+  for mac in "${!seen[@]}"; do misses[$mac]=${seen[$mac]}; done
 }
 
 # Waits CHECK_S, or less when the dashboard asks; sets request to its id
@@ -110,10 +127,12 @@ fi
 
 rounds=-1
 [[ ${1:-} == --rounds ]] && rounds=${2:-1}
-log "checking $IFACE stations every ${CHECK_S} s"
+log "checking $IFACE stations every ${CHECK_S} s, dropping one after $MISSES_TO_DROP misses in a row"
 request=
 while (( rounds != 0 )); do
-  check
+  need=$MISSES_TO_DROP
+  [[ -n $request ]] && need=1  # the dashboard asked: no waiting
+  check "$need"
   if [[ -n $request ]]; then
     log "checked for the dashboard: dropped $dropped"
     report "$request" "$dropped"
