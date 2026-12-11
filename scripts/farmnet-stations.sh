@@ -7,6 +7,8 @@
 # over ARP every CHECK_S, and removes one that hasn't answered (or has had no
 # DHCP lease) MISSES_TO_DROP checks in a row, so its next join works. A robot
 # driven by its Bluetooth controller can miss one: its WiFi gets the radio less.
+# After a miss the next check comes RECHECK_S later, so a robot that reset is
+# still dropped within about 20 s and back before the orchestrator gives it up.
 # A station that joined under JOIN_GRACE_S ago is left alone: it may not have
 # its lease yet.
 #
@@ -27,6 +29,7 @@ set -uo pipefail
 IFACE=wlan0
 CHECK_S=10
 MISSES_TO_DROP=3
+RECHECK_S=3
 JOIN_GRACE_S=15
 LEASES=${LEASES:-/var/lib/misc/dnsmasq.leases}
 IW=${IW:-iw}
@@ -56,7 +59,8 @@ answers() {
   [[ -n $ip ]] && "$ARPING" -q -c 2 -w 3 -I "$IFACE" "$ip" >/dev/null 2>&1
 }
 
-# Checks in a row each listed station hasn't answered
+# Checks in a row each listed station hasn't answered, for those that missed
+# the last one
 declare -A misses
 
 # Sets dropped: how many went this time. $1: misses that drop a station.
@@ -65,10 +69,7 @@ check() {
   local -A seen=()
   dropped=0
   for mac in $(stations); do
-    if answers "$mac"; then
-      seen[$mac]=0
-      continue
-    fi
+    answers "$mac" && continue
     seen[$mac]=$(( ${misses[$mac]:-0} + 1 ))
     (( ${seen[$mac]} >= $1 )) || continue
     if "$IW" dev "$IFACE" station del "$mac" >/dev/null 2>&1; then
@@ -79,12 +80,13 @@ check() {
       log "couldn't drop $mac ($IW dev $IFACE station del)"
     fi
   done
-  # Only stations still listed: one that left and rejoined starts again at 0
+  # Only stations still listed and still missing: an answer, or leaving and
+  # rejoining, starts the count again
   misses=()
   for mac in "${!seen[@]}"; do misses[$mac]=${seen[$mac]}; done
 }
 
-# Waits CHECK_S, or less when the dashboard asks; sets request to its id
+# Waits $1 seconds, or less when the dashboard asks; sets request to its id
 # (empty when it didn't). mosquitto_sub exits 27 on its timeout.
 wait_round() {
   local payload code
@@ -92,7 +94,7 @@ wait_round() {
   if (( mqtt )); then
     # -R: a retained request (anyone on FarmNet can leave one) would otherwise
     # arrive at every subscribe and keep the checks running back to back
-    payload=$("$MQTT_SUB" -h localhost -t "$REQUEST_TOPIC" -C 1 -R -W "$CHECK_S" 2>/dev/null)
+    payload=$("$MQTT_SUB" -h localhost -t "$REQUEST_TOPIC" -C 1 -R -W "$1" 2>/dev/null)
     code=$?
     if (( code == 0 )); then
       # Only an id of these characters is echoed back, so it can't break the JSON
@@ -104,7 +106,7 @@ wait_round() {
     fi
     (( code == 27 )) && return
   fi
-  "$SLEEP" "$CHECK_S"  # no mosquitto_sub, or no broker: just wait
+  "$SLEEP" "$1"  # no mosquitto_sub, or no broker: just wait
 }
 
 report() {
@@ -138,6 +140,6 @@ while (( rounds != 0 )); do
     report "$request" "$dropped"
   fi
   (( rounds > 0 )) && rounds=$((rounds - 1))
-  (( rounds != 0 )) && wait_round
+  (( rounds != 0 )) && wait_round "$(( ${#misses[@]} ? RECHECK_S : CHECK_S ))"
 done
 exit 0

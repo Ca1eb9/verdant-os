@@ -54,6 +54,17 @@ chmod +x "$FAKE/bin/nextround"
 printf 'aa:aa:aa:aa:aa:01\n' > "$FAKE/stations"; : > "$FAKE/up"
 printf '192.168.4.10\n\n\n' > "$FAKE/rounds"
 check "an answer starts the count again" "$(SLEEP=nextround MQTT_SUB=none run 4)" ""
+# The fake sleep notes how long each wait between checks was
+cat > "$FAKE/bin/notewait" <<'FAKEWAIT'
+#!/usr/bin/env bash
+printf '%s ' "$1" >> "$FAKE/waits"
+FAKEWAIT
+chmod +x "$FAKE/bin/notewait"
+waits() { : > "$FAKE/waits"; SLEEP=notewait MQTT_SUB=none run "$1" >/dev/null; cat "$FAKE/waits"; }
+printf 'aa:aa:aa:aa:aa:02\n' > "$FAKE/stations"; printf '192.168.4.11\n' > "$FAKE/up"
+check "all answering: the next check is 10 s later" "$(waits 3)" "10 10 "
+printf 'aa:aa:aa:aa:aa:01\naa:aa:aa:aa:aa:02\n' > "$FAKE/stations"
+check "after a miss 3 s, until it goes" "$(waits 5)" "3 3 10 10 "
 printf 'aa:aa:aa:aa:aa:03 5\n' > "$FAKE/stations"
 check "one still joining is left alone" "$(run 1)" ""
 
