@@ -6,6 +6,9 @@ stations, finding their way by RFID tags. A Raspberry Pi runs the farm: its
 Node.js services talk to the robots over MQTT, and a Next.js dashboard shows
 the farm on the farm's own WiFi (FarmNet) and remotely through Supabase.
 
+Showcase page: [Autonomous Vertical Farming](https://sites.psu.edu/lfshowcasefa26/2026/12/09/autonomous-vertical-farming/)
+(Penn State Learning Factory Showcase, Fall 2026).
+
 ---
 
 ## Repo structure
