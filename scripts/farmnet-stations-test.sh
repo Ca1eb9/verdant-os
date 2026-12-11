@@ -29,6 +29,12 @@ cat > "$FAKE/bin/arping" <<'FAKEARP'
 #!/usr/bin/env bash
 grep -qx "${!#}" "$FAKE/up"
 FAKEARP
+# Pings answer for the IPs listed in $FAKE/pingup
+cat > "$FAKE/bin/ping" <<'FAKEPING'
+#!/usr/bin/env bash
+grep -qx "${!#}" "$FAKE/pingup"
+FAKEPING
+: > "$FAKE/pingup"
 chmod +x "$FAKE/bin/"*
 export FAKE PATH="$FAKE/bin:$PATH" LEASES="$FAKE/leases" SLEEP=true
 
@@ -39,6 +45,9 @@ printf '1 aa:aa:aa:aa:aa:01 192.168.4.10 robot-1 *\n1 AA:AA:AA:AA:AA:02 192.168.
 echo "stations"
 printf 'aa:aa:aa:aa:aa:01\naa:aa:aa:aa:aa:02\n' > "$FAKE/stations"; printf '192.168.4.10\n192.168.4.11\n' > "$FAKE/up"
 check "answering stations stay" "$(run 5)" ""
+: > "$FAKE/up"; printf '192.168.4.10\n192.168.4.11\n' > "$FAKE/pingup"
+check "a ping answer is enough" "$(run 5)" ""
+: > "$FAKE/pingup"
 printf 'aa:aa:aa:aa:aa:01\naa:aa:aa:aa:aa:02\n' > "$FAKE/stations"; printf '192.168.4.11\n' > "$FAKE/up"
 check "a silent station stays for two misses" "$(run 2)" ""
 check "and goes at its third" "$(run 3)" "aa:aa:aa:aa:aa:01 "
@@ -93,6 +102,12 @@ printf 'aa:aa:aa:aa:aa:02\n' > "$FAKE/stations"; printf '192.168.4.11\n' > "$FAK
 printf 'aa:aa:aa:aa:aa:01\n' > "$FAKE/late"
 check "a request drops at the first miss and reports what went" "$(asked '{"id":"req-1"}')" '{"id":"req-1","dropped":1} '
 : > "$FAKE/late"
+printf 'aa:aa:aa:aa:aa:01\n' > "$FAKE/late"
+: > "$FAKE/deleted"
+check "AUTO_DROP=0 still drops for the dashboard" "$(AUTO_DROP=0 asked '{"id":"req-0"}')" '{"id":"req-0","dropped":1} '
+printf 'aa:aa:aa:aa:aa:01\n' > "$FAKE/stations"
+check "AUTO_DROP=0 doesn't drop on its own" "$(AUTO_DROP=0 MQTT_SUB=none run 5)" ""
+: > "$FAKE/late"; printf 'aa:aa:aa:aa:aa:02\n' > "$FAKE/stations"
 check "nothing stale: it reports 0" "$(asked '{"id":"req-2"}')" '{"id":"req-2","dropped":0} '
 check "an id that could break the JSON isn't echoed" "$(asked '{"id":"bad\"id"}')" ""
 check "a payload of several lines isn't echoed" "$(asked '{"id":"a"}\n{"id":"b"}')" ""
