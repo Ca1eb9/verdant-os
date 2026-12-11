@@ -46,8 +46,10 @@ constexpr uint32_t WIFI_RADIO_FREE_MS = 2000;
 constexpr uint32_t WIFI_JOIN_TIMEOUT_MS = 8000;
 // A network that's found but keeps refusing the robot (wrong password, too
 // many clients, weak signal) would drop the controller every try. After this
-// many failed joins in a row, a connected controller is only dropped every
-// WIFI_JOIN_BACKOFF_MS, so it can still drive the robot meanwhile.
+// many failed joins in a row, a controller in use is only dropped every
+// WIFI_JOIN_BACKOFF_MS, so it can still drive the robot meanwhile. An idle one
+// is dropped every try (it reconnects after the join), unless the network
+// isn't found at all: then it's the backoff again, after WIFI_FIRST_MS.
 constexpr uint8_t WIFI_JOIN_FAILS_BEFORE_BACKOFF = 3;
 constexpr uint32_t WIFI_JOIN_BACKOFF_MS = 60000;
 // That's only while the controller is in use: untouched this long (or none
