@@ -170,7 +170,10 @@ void service_wifi(uint32_t now) {
       } else {
         s_not_found_logged = false;
       }
-      if (s_join_fails >= WIFI_JOIN_FAILS_BEFORE_BACKOFF && g_pad_connected && !wifi_first(now) &&
+      // An idle controller only waits out the backoff when the network isn't
+      // there at all: dropped, it keeps searching and reconnects after the join.
+      if (s_join_fails >= WIFI_JOIN_FAILS_BEFORE_BACKOFF && g_pad_connected &&
+          (pad_in_use(now) || (!s_ap_channel && !wifi_first(now))) &&
           now - s_last_join_ms < WIFI_JOIN_BACKOFF_MS) {
         if (!s_backoff_logged) {
           LOG("comms", "WiFi refused %u times: keeping the controller, joining every %lu ms",
