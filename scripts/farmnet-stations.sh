@@ -3,14 +3,20 @@
 # docs/WIFI-SETUP.md). An ESP32 that resets or is reflashed leaves without
 # saying so, and the Pi's WiFi chip keeps it listed as connected. Its join
 # attempts then go unanswered (AUTH_EXPIRE on the robot), and they count as
-# activity, so the stale entry never times out. This asks each station's IP
-# over ARP every CHECK_S, and removes one that hasn't answered (or has had no
+# activity, so the stale entry never times out. This pings each station's IP,
+# and asks it over ARP if that fails, every CHECK_S, and removes one that hasn't answered (or has had no
 # DHCP lease) MISSES_TO_DROP checks in a row, so its next join works. A robot
 # driven by its Bluetooth controller can miss one: its WiFi gets the radio less.
 # After a miss the next check comes RECHECK_S later, so a robot that reset is
 # still dropped within about 20 s and back before the orchestrator gives it up.
 # A station that joined under JOIN_GRACE_S ago is left alone: it may not have
-# its lease yet.
+# its lease yet. The ping comes first: ARP's broadcasts are easily missed by a
+# robot in WiFi power saving (on while its Bluetooth runs), a unicast ping
+# waits at the access point until it wakes. ARP still covers laptops that
+# block pings.
+#
+# AUTO_DROP=0 (in the unit) turns the timed checks off: stations are then
+# only dropped when the dashboard asks.
 #
 # The local dashboard's "Clear stale WiFi" asks for a check now, which drops
 # a station at its first miss: a request on
@@ -34,6 +40,8 @@ JOIN_GRACE_S=15
 LEASES=${LEASES:-/var/lib/misc/dnsmasq.leases}
 IW=${IW:-iw}
 ARPING=${ARPING:-arping}
+PING=${PING:-ping}
+AUTO_DROP=${AUTO_DROP:-1}
 SLEEP=${SLEEP:-sleep}
 MQTT_SUB=${MQTT_SUB:-mosquitto_sub}
 MQTT_PUB=${MQTT_PUB:-mosquitto_pub}
@@ -56,12 +64,14 @@ lease_ip() { awk -v mac="$1" 'tolower($2) == mac { print $3; exit }' "$LEASES" 2
 answers() {
   local ip
   ip=$(lease_ip "$1")
-  [[ -n $ip ]] && "$ARPING" -q -c 2 -w 3 -I "$IFACE" "$ip" >/dev/null 2>&1
+  [[ -n $ip ]] || return 1
+  "$PING" -q -c 2 -w 3 -I "$IFACE" "$ip" >/dev/null 2>&1 ||
+    "$ARPING" -q -c 2 -w 3 -I "$IFACE" "$ip" >/dev/null 2>&1
 }
 
 # Checks in a row each listed station hasn't answered, for those that missed
 # the last one
-declare -A misses
+declare -A misses=()
 
 # Sets dropped: how many went this time. $1: misses that drop a station.
 check() {
@@ -129,12 +139,18 @@ fi
 
 rounds=-1
 [[ ${1:-} == --rounds ]] && rounds=${2:-1}
-log "checking $IFACE stations every ${CHECK_S} s, dropping one after $MISSES_TO_DROP misses in a row"
+if [[ $AUTO_DROP == 0 ]]; then
+  log "AUTO_DROP=0: dropping $IFACE stations only when the dashboard asks"
+else
+  log "checking $IFACE stations every ${CHECK_S} s, dropping one after $MISSES_TO_DROP misses in a row"
+fi
 request=
 while (( rounds != 0 )); do
-  need=$MISSES_TO_DROP
-  [[ -n $request ]] && need=1  # the dashboard asked: no waiting
-  check "$need"
+  if [[ -n $request ]]; then
+    check 1  # the dashboard asked: no waiting
+  elif [[ $AUTO_DROP != 0 ]]; then
+    check "$MISSES_TO_DROP"
+  fi
   if [[ -n $request ]]; then
     log "checked for the dashboard: dropped $dropped"
     report "$request" "$dropped"

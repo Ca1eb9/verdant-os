@@ -7,6 +7,8 @@ After=NetworkManager.service dnsmasq.service mosquitto.service
 Wants=NetworkManager.service
 
 [Service]
+# 0: drop stations only when the dashboard's Clear stale WiFi asks
+Environment=AUTO_DROP=1
 ExecStart=/bin/bash /opt/verdant-os/scripts/farmnet-stations.sh
 Restart=on-failure
 RestartSec=60
