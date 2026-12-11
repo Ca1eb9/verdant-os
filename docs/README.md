@@ -17,6 +17,7 @@ Every doc in the repo, by topic. New to the project? Start with the root
 
 | Doc | What it covers |
 |---|---|
+| [OPERATOR-GUIDE.md](OPERATOR-GUIDE.md) ([PDF](OPERATOR-GUIDE.pdf)) | Running and demoing the farm from the dashboard and the Xbox controller, for non-developers. No terminal needed |
 | [WIFI-SETUP.md](WIFI-SETUP.md) | FarmNet (the Pi's access point), DHCP, Mosquitto, the uplink. Do this first |
 | [PI-SERVICES.md](PI-SERVICES.md) | Running the farm services on the Pi with systemd: setup, deploys, updates, troubleshooting |
 | [PI-RELIABILITY.md](PI-RELIABILITY.md) | Power cuts, a UPS, SD card wear, booting from USB |
